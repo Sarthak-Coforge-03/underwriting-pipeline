@@ -7,7 +7,7 @@
             "type": "command",
             "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/run_checks.sh\"",
             "timeout": 300,
-            "statusMessage": "Running ruff check, ruff format --check and pytest..."
+            "statusMessage": "Running ruff check, ruff format --check and pytest in the dev container..."
           }
         ]
       }
