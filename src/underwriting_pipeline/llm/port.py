@@ -45,7 +45,7 @@ class LlmAdapter(ABC):
     """The port agents call; one subclass per provider or test double.
 
     A subclass translates its vendor's failures into the errors in llm.errors, so
-    callers (e.g. guarded() in M5) never handle vendor exceptions.
+    callers, such as the pipeline's retry logic, never handle vendor exceptions.
     """
 
     @abstractmethod

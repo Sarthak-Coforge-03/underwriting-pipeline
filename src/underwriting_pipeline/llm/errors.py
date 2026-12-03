@@ -1,6 +1,6 @@
 """Provider-neutral LLM errors; adapters translate their vendor's exceptions into these.
 
-Each error says whether a retry could help, so retry logic (guarded() in M5) never
+Each error says whether a retry could help, so the pipeline's retry logic never
 needs to know which provider raised it.
 """
 

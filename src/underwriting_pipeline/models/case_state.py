@@ -1,4 +1,4 @@
-"""The case record: the LangGraph state shared by every step of the pipeline (plan.md §4)."""
+"""The case record: the LangGraph state shared by every step of the pipeline."""
 
 from datetime import datetime
 from typing import Literal

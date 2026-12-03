@@ -20,7 +20,7 @@ from underwriting_pipeline.llm.port import LlmAdapter, LlmRequest, LlmResult
 EFFORT = "medium"
 # Room for the structured reply plus internal reasoning, which is billed as output.
 MAX_OUTPUT_TOKENS = 16000
-# One attempt's limit; guarded() (M5) owns retries, so the SDK's are turned off.
+# One attempt's limit; the pipeline owns retries, so the SDK's are turned off.
 TIMEOUT_SECONDS = 60
 SDK_MAX_RETRIES = 0
 FIRST_SERVER_ERROR_STATUS = 500
