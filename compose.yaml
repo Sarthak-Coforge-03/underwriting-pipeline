@@ -1,0 +1,16 @@
+services:
+  dev:
+    profiles: ["dev"]
+    build:
+      context: .
+      target: dev
+    image: underwriting-pipeline:dev
+    working_dir: /app
+    volumes:
+      # Live code: edits on the host are seen in the container immediately.
+      - .:/app
+    environment:
+      # Keep __pycache__ out of the mounted host folder.
+      PYTHONDONTWRITEBYTECODE: "1"
+    stdin_open: true
+    tty: true
