@@ -1,8 +1,10 @@
 """A value the LLM extracted from the report, paired with the exact quote it came from.
 
 checks/evidence.py verifies each one in code, because intake is the only step
-where numbers pass through the LLM (plan.md §5).
+where numbers pass through the LLM.
 """
+
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
@@ -29,6 +31,17 @@ class NumberEvidence(Evidence):
     value: float
 
 
+class DurationEvidence(NumberEvidence):
+    """A length of time kept as stated, so the number check still finds it in the quote.
+
+    Attributes:
+        value: the amount as written, e.g. 8 for "~8 mo." (never converted to years).
+        unit: "months" or "years", as the report states it.
+    """
+
+    unit: Literal["months", "years"]
+
+
 class TextEvidence(Evidence):
     """Text copied from the report (a name, an ID, an address); must appear in the quote.
 
@@ -47,3 +60,30 @@ class CategoryEvidence(Evidence):
     """
 
     value: str
+
+
+# One subclass per category field: the Literal makes the API reject any other value.
+
+
+class IncomeTypeEvidence(CategoryEvidence):
+    """How the borrower is paid. Attributes: value: one of the listed income types."""
+
+    value: Literal["salary", "hourly", "self_employed", "other"]
+
+
+class PropertyTypeEvidence(CategoryEvidence):
+    """What kind of property it is. Attributes: value: one of the listed property types."""
+
+    value: Literal["single_family", "condo", "townhouse", "multi_family"]
+
+
+class OccupancyEvidence(CategoryEvidence):
+    """How the borrower will use the property. Attributes: value: one of the listed uses."""
+
+    value: Literal["primary_residence", "second_home", "investment"]
+
+
+class DownPaymentSourceEvidence(CategoryEvidence):
+    """Where the down payment comes from. Attributes: value: one of the listed sources."""
+
+    value: Literal["savings", "gift", "savings_and_gift", "other"]
