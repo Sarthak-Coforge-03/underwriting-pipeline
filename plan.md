@@ -153,7 +153,7 @@ Plain-code nodes:
 
    The CLI prints a trace table (with input and output summaries) and writes the full records to `traces/<case_id>.jsonl`.
 2. **LangSmith.** LangGraph runs are traced automatically, and Claude calls through `wrap_anthropic`. Each run is tagged with `case_id`. Turned off in CI.
-3. **OpenTelemetry.** Spans and logs go to `traces/otel.jsonl` through a file exporter. The Anthropic SDK adds its own `anthropic.messages.create` spans, with token counts, once a tracer provider is registered.
+3. **OpenTelemetry.** Spans and logs go to `traces/otel.jsonl` through a file exporter. Once a tracer provider is registered, the Anthropic SDK adds its own `anthropic.messages.create` span to each call, with the model, effort, stop reason and output tokens. It doesn't record input tokens (checked in SDK 2.14.0), so each attempt span sets `gen_ai.usage.input_tokens` and the cost itself.
 
 Cost per step = `input_tokens` × $4 / 1M + `output_tokens` × $20 / 1M (Opus 5.5). Opus 5.5 always reasons internally, and those tokens are billed as output, so output counts will look high.
 
