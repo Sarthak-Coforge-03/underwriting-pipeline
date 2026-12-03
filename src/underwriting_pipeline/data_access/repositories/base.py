@@ -3,8 +3,8 @@
 import re
 from abc import ABC, abstractmethod
 
-from underwriting_pipeline.records.errors import InvalidRecordId, RecordNotFound
-from underwriting_pipeline.records.models import RecordModel
+from underwriting_pipeline.data_access.errors import InvalidRecordId, RecordNotFound
+from underwriting_pipeline.data_access.models import RecordModel
 
 # Letters, digits and "-" only, e.g. "B-1003". Rules out "/" and "..", so an ID
 # can never point outside a storage folder.

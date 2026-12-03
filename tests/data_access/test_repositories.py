@@ -4,11 +4,15 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from underwriting_pipeline.records.errors import InvalidRecordId, RecordNotFound
+from underwriting_pipeline.data_access.errors import InvalidRecordId, RecordNotFound
+from underwriting_pipeline.data_access.repositories.base import Repository
+from underwriting_pipeline.data_access.repositories.in_memory import (
+    InMemoryRepository,
+)
+from underwriting_pipeline.data_access.repositories.json_file import (
+    JsonFileRepository,
+)
 from underwriting_pipeline.records.models import CreditReport
-from underwriting_pipeline.records.repositories.base import Repository
-from underwriting_pipeline.records.repositories.in_memory import InMemoryRepository
-from underwriting_pipeline.records.repositories.json_file import JsonFileRepository
 
 CREDIT_REPORT_B1003 = {
     "borrower_id": "B-1003",

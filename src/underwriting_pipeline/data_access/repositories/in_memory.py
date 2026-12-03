@@ -1,7 +1,7 @@
 """Repository over records held in a dict; used by tests instead of files."""
 
-from underwriting_pipeline.records.models import RecordModel
-from underwriting_pipeline.records.repositories.base import Repository
+from underwriting_pipeline.data_access.models import RecordModel
+from underwriting_pipeline.data_access.repositories.base import Repository
 
 
 class InMemoryRepository[RecordT: RecordModel](Repository[RecordT]):
