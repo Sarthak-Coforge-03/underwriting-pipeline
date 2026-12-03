@@ -1,0 +1,8 @@
+{
+  "borrower_id": "B-1003",
+  "property_address": "418 Alder Lane, Springfield",
+  "estimated_value": 452000,
+  "confidence": "medium",
+  "valuation_method": "automated_valuation_model",
+  "valuation_date": "2026-11-16"
+}

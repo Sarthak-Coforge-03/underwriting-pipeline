@@ -1,0 +1,21 @@
+{
+  "borrower_id": "B-1001",
+  "employer": {
+    "name": "Harborview Medical Group",
+    "start_date": "2020-06-01",
+    "annual_salary": 132000
+  },
+  "position": "Registered Nurse",
+  "employment_status": "active_full_time",
+  "income_type": "salary",
+  "verified_date": "2026-11-10",
+  "previous_employers": [
+    {
+      "name": "St. Anne's Clinic",
+      "start_date": "2016-08-15",
+      "end_date": "2020-05-22",
+      "annual_salary": 98000
+    }
+  ],
+  "remarks": "Salary confirmed by HR. Overtime available but not guaranteed."
+}

@@ -1,0 +1,23 @@
+{
+  "borrower_id": "B-1001",
+  "report_date": "2026-11-12",
+  "credit_score": 762,
+  "accounts": [
+    {
+      "creditor": "Springfield Auto Finance",
+      "account_type": "auto_loan",
+      "balance": 14200,
+      "monthly_payment": 450,
+      "status": "current"
+    },
+    {
+      "creditor": "Northbank Visa",
+      "account_type": "credit_card",
+      "balance": 0,
+      "monthly_payment": 0,
+      "status": "current"
+    }
+  ],
+  "hard_inquiries": [],
+  "public_records": []
+}

@@ -1,0 +1,32 @@
+{
+  "borrower_id": "B-1003",
+  "report_date": "2026-11-15",
+  "credit_score": 684,
+  "accounts": [
+    {
+      "creditor": "Federal Student Aid Servicer",
+      "account_type": "student_loan",
+      "balance": 38400,
+      "monthly_payment": 650,
+      "status": "current"
+    },
+    {
+      "creditor": "Northbank Visa",
+      "account_type": "credit_card",
+      "balance": 4900,
+      "monthly_payment": 150,
+      "status": "current"
+    }
+  ],
+  "hard_inquiries": [
+    {
+      "creditor": "Lakeside Auto Credit",
+      "inquiry_date": "2026-10-08"
+    },
+    {
+      "creditor": "Metro Furniture Finance",
+      "inquiry_date": "2026-10-21"
+    }
+  ],
+  "public_records": []
+}

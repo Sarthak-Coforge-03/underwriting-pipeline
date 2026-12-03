@@ -1,0 +1,8 @@
+{
+  "borrower_id": "B-1001",
+  "property_address": "27 Willow Court, Springfield",
+  "estimated_value": 405000,
+  "confidence": "high",
+  "valuation_method": "automated_valuation_model",
+  "valuation_date": "2026-11-09"
+}

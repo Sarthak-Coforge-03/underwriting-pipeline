@@ -1,0 +1,21 @@
+{
+  "borrower_id": "B-1002",
+  "employer": {
+    "name": "Quickline Couriers",
+    "start_date": "2026-03-16",
+    "annual_salary": 60000
+  },
+  "position": "Delivery Driver",
+  "employment_status": "active_full_time",
+  "income_type": "hourly",
+  "verified_date": "2026-11-19",
+  "previous_employers": [
+    {
+      "name": "Metro Taxi Co.",
+      "start_date": "2023-01-09",
+      "end_date": "2026-02-27",
+      "annual_salary": 51000
+    }
+  ],
+  "remarks": "Hourly role; salary annualized from a 40-hour week. Hours have varied month to month."
+}
