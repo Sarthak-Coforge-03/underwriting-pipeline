@@ -19,11 +19,15 @@ DEFAULT_DATA_FOLDERS = [
     DEFAULT_VALUATIONS_DIR,
     DEFAULT_SUBMISSIONS_DIR,
 ]
-FOLDER_ENVIRONMENT_VARIABLES = [
+SETTINGS_ENVIRONMENT_VARIABLES = [
     "CREDIT_REPORTS_DIR",
     "EMPLOYMENT_DIR",
     "VALUATIONS_DIR",
     "SUBMISSIONS_DIR",
+    "LLM_PROVIDER",
+    "LLM_MODEL",
+    "ANTHROPIC_FOUNDRY_BASE_URL",
+    "ANTHROPIC_FOUNDRY_API_KEY",
 ]
 
 
@@ -31,12 +35,12 @@ FOLDER_ENVIRONMENT_VARIABLES = [
 def project_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     """An empty project folder with the default data folders, as the working directory.
 
-    Clears the folder variables and the settings cache, so no real .env or data/ is read.
+    Clears every settings variable and the settings cache, so no real .env, key or data/ is read.
     """
     monkeypatch.chdir(tmp_path)
     for default_data_folder in DEFAULT_DATA_FOLDERS:
         (tmp_path / default_data_folder).mkdir(parents=True)
-    for variable_name in FOLDER_ENVIRONMENT_VARIABLES:
+    for variable_name in SETTINGS_ENVIRONMENT_VARIABLES:
         monkeypatch.delenv(variable_name, raising=False)
     get_settings.cache_clear()
     yield tmp_path
