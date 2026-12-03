@@ -4,12 +4,12 @@ Agents depend on these, not on storage, so source-specific rules can be added
 here later without touching agents or repositories.
 """
 
+from underwriting_pipeline.data_access.repositories.base import Repository
 from underwriting_pipeline.records.models import (
     CreditReport,
     EmploymentRecord,
     PropertyValuation,
 )
-from underwriting_pipeline.records.repositories.base import Repository
 
 
 class CreditReportService:

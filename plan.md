@@ -86,8 +86,10 @@ Saved once at the end as `cases/<case_id>.json`. There's no checkpointer, becaus
 
 ## 5. Input: the underwriter's report
 
-- One `.txt` or `.md` file per case in `data/submissions/`. The file name is the `case_id` (`MI-003.txt` → `MI-003`).
-- The CLI rejects an empty file or one over 50 KB before the graph starts.
+- One `.txt` or `.md` file per case in `data/submissions/` (`SUBMISSIONS_DIR`). The file name is the `case_id` (`MI-003.txt` → `MI-003`); a case with both a `.txt` and a `.md` is rejected rather than one being picked silently.
+- `run` takes a case ID (`run MI-003`), looked up in that folder; `run-all` runs every case ID found there, sorted.
+- Loaded as `Submission(case_id, report_text)` by `submissions/` (repository → service → cached provider, the same shape as `records/`). `report_text` is kept exactly as written, because intake's evidence quotes must match it.
+- `SubmissionService` rejects an empty file or one over 50 KB with `InvalidSubmission` before the graph starts.
 - The wording and layout are free; `intake_agent` finds the fields.
 
 | Group | Required fields | Optional fields |
@@ -134,9 +136,11 @@ Plain-code nodes:
 
 - Three JSON record sources, one folder each in `data/mock/`: `credit_reports/`, `employment/`, `valuations/`. Each holds one `<borrower_id>.json` per borrower (e.g. `credit_reports/B-1003.json`), so a lookup reads one file and a missing file means `RecordNotFound`.
 - Folder paths come from `get_settings()` in `config.py` (pydantic-settings, `@lru_cache(maxsize=1)`), overridable through `.env` (see `.env.example`).
-- All data access lives in `src/underwriting_pipeline/records/`, which never imports the pipeline (agents, graph). A FastAPI layer could reuse it as-is.
+- Data access is split in two layers, and neither imports the pipeline (agents, graph), so a FastAPI layer could reuse both as-is:
+  - `data_access/`: generic and domain-free. `RecordModel`, `RecordNotFound`, `InvalidRecordId` and the repositories: "load a validated model by ID from wherever it's stored".
+  - Feature packages, `records/` (third-party records) and `submissions/` (section 5): their own models, rules and wiring. They depend on `data_access/` and never on each other.
 - **Models** (`records/models.py`): `CreditReport`, `EmploymentRecord`, `PropertyValuation`, matching the JSON field for field. `EmploymentRecord.employer` is the current job and `previous_employers` lists earlier ones; both use the same `Employer` model (`end_date` is `None` while the job is current). All models are frozen with `extra="forbid"`, and lists are tuples, so a shared instance can't be changed and a typo in the data is an error.
-- **Base class** (`records/repositories/base.py`): `Repository[RecordT]`. Its `get(record_id)` holds the rules every storage shares: it rejects IDs outside `[A-Za-z0-9-]` with `InvalidRecordId`, and raises `RecordNotFound` when nothing is found. A subclass implements only `_find()`. Implementations: `JsonFileRepository` (one `<id>.json` per record) for real runs, `InMemoryRepository` for tests. Moving to SQL means adding one subclass.
+- **Base class** (`data_access/repositories/base.py`): `Repository[RecordT]`. Its `get(record_id)` holds the rules every storage shares: it rejects IDs outside `[A-Za-z0-9-]` with `InvalidRecordId`, and raises `RecordNotFound` when nothing is found. A subclass implements only `_find()`. Implementations: `JsonFileRepository` (one `<id>.json` per record) for real runs, `InMemoryRepository` for tests. Moving to SQL means adding one subclass.
 - **Services** (`records/services.py`): one per source (`CreditReportService.get_credit_report`, `EmploymentService.get_employment_record`, `ValuationService.get_property_valuation`), each taking its repository in `__init__`. Agents depend on services, not storage; source-specific rules go here.
 - **Providers** (`records/providers.py`): getters wrapped in `@lru_cache(maxsize=1)` (e.g. `get_credit_report_service()`) that build the repositories from `get_settings()` and return the same repository and service instances for the whole process, the way you'd reuse one REST client. Tests clear them with `.cache_clear()`.
 - An unknown `borrower_id` raises `RecordNotFound`. That's not retryable, so the case escalates.
@@ -209,11 +213,18 @@ underwriting-pipeline/                  # this repo
 ├── src/underwriting_pipeline/
 │   ├── cli.py                          # run, run-all (replaces the placeholder main)
 │   ├── config.py                       # Settings (pydantic-settings) + cached get_settings()
-│   ├── models/                         # Applicant, Enrichment, RiskAssessment, Decision, CaseState, AttemptRecord
-│   ├── records/                        # data access, independent of the pipeline (reusable by an API)
-│   │   ├── models.py  errors.py        # frozen record models; RecordNotFound, InvalidRecordId
-│   │   ├── repositories/               # base.py (Repository base class), json_file.py, in_memory.py
+│   ├── models/                         # pipeline models, each added with its producer: Applicant (intake, M1) … CaseState, AttemptRecord (graph, M2)
+│   ├── data_access/                    # generic: fetch a model by ID; no domain knowledge
+│   │   ├── models.py  errors.py        # RecordModel (frozen base); RecordNotFound, InvalidRecordId
+│   │   └── repositories/               # base.py (Repository base class), json_file.py, in_memory.py
+│   ├── records/                        # third-party records (credit, employment, valuation)
+│   │   ├── models.py                   # frozen record models
 │   │   ├── services.py                 # one service per source
+│   │   └── providers.py                # @lru_cache(maxsize=1) getters
+│   ├── submissions/                    # underwriter reports, the pipeline's input
+│   │   ├── models.py  errors.py        # Submission; InvalidSubmission
+│   │   ├── repository.py               # TextFileSubmissionRepository (<case_id>.txt or .md)
+│   │   ├── service.py                  # empty / 50 KB rules
 │   │   └── providers.py                # @lru_cache(maxsize=1) getters
 │   ├── llm/client.py                   # Anthropic client, wrap_anthropic, fault injection
 │   ├── agents/                         # intake_agent, enrichment_agent, risk_scoring_agent, recommendation_agent
@@ -224,14 +235,14 @@ underwriting-pipeline/                  # this repo
 ├── data/submissions/                   # MI-001.txt MI-002.txt MI-003.txt
 ├── cases/  traces/                     # outputs, git-ignored
 ├── docs/cost-latency-analysis.md       # Part 4 write-up (filled in at M6)
-├── tests/                              # agents/, graph/, data/ (mirrors src)
+├── tests/                              # mirrors src; conftest.py holds the shared project_folder fixture
 └── .github/workflows/ci.yml
 ```
 
 Commands (planned):
-- `uv run underwriting-pipeline run data/submissions/MI-003.txt`: one case.
-- `uv run underwriting-pipeline run-all`: all three cases, then the cost and latency summary.
-- `FAULT=risk_scoring:timeout:always@MI-003 uv run underwriting-pipeline run data/submissions/MI-003.txt`: the failure demo.
+- `uv run underwriting-pipeline run MI-003`: one case, by case ID.
+- `uv run underwriting-pipeline run-all`: every case in `data/submissions/`, then the cost and latency summary.
+- `FAULT=risk_scoring:timeout:always@MI-003 uv run underwriting-pipeline run MI-003`: the failure demo.
 
 Settings live in `.env`, which is never committed; `.env.example` lists every variable with its default. Keys to add as their features land: `ANTHROPIC_API_KEY`, `LANGSMITH_TRACING`, `LANGSMITH_API_KEY`, `LANGSMITH_PROJECT=mi-underwriting`.
 

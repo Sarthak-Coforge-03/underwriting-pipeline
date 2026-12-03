@@ -7,13 +7,13 @@ Tests clear a getter's cache with get_<name>.cache_clear().
 from functools import lru_cache
 
 from underwriting_pipeline.config import get_settings
+from underwriting_pipeline.data_access.repositories.base import Repository
+from underwriting_pipeline.data_access.repositories.json_file import JsonFileRepository
 from underwriting_pipeline.records.models import (
     CreditReport,
     EmploymentRecord,
     PropertyValuation,
 )
-from underwriting_pipeline.records.repositories.base import Repository
-from underwriting_pipeline.records.repositories.json_file import JsonFileRepository
 from underwriting_pipeline.records.services import (
     CreditReportService,
     EmploymentService,

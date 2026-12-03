@@ -2,8 +2,8 @@
 
 from pathlib import Path
 
-from underwriting_pipeline.records.models import RecordModel
-from underwriting_pipeline.records.repositories.base import Repository
+from underwriting_pipeline.data_access.models import RecordModel
+from underwriting_pipeline.data_access.repositories.base import Repository
 
 
 class JsonFileRepository[RecordT: RecordModel](Repository[RecordT]):
