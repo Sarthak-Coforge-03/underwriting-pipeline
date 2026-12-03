@@ -24,6 +24,11 @@ underwriting-pipeline = "underwriting_pipeline:main"
 # Skill docs hold illustrative code snippets, not project code; keep ruff off them.
 extend-exclude = [".claude"]
 
+[tool.pytest.ini_options]
+markers = ["slow: calls the real Claude API; costs money, run with -m slow"]
+# Fast by default, so the Stop hook and CI's first stage never call Claude.
+addopts = "-m 'not slow'"
+
 [build-system]
 requires = ["uv_build>=0.12.23,<0.13.0"]
 build-backend = "uv_build"
