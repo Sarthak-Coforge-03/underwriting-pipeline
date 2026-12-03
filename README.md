@@ -16,7 +16,7 @@ export COMPOSE_PROFILES=dev
 
 ## Configuration
 
-Settings are read from environment variables, then from a `.env` file in the repo root. Every setting has a default, so `.env` is optional. To change one:
+Settings are read from environment variables, then from a `.env` file in the repo root. The data folders and LLM choice have defaults; the Foundry endpoint and key don't, and are needed only for live runs (live tests and the real pipeline). To set them:
 
 ```bash
 cp .env.example .env   # then edit .env; it's git-ignored, never commit it
@@ -28,8 +28,14 @@ cp .env.example .env   # then edit .env; it's git-ignored, never commit it
 | `EMPLOYMENT_DIR` | `data/mock/employment` | Employment records, one `<borrower_id>.json` each |
 | `VALUATIONS_DIR` | `data/mock/valuations` | Property valuations, one `<borrower_id>.json` each |
 | `SUBMISSIONS_DIR` | `data/submissions` | Underwriter reports, one `<case_id>.txt` each |
+| `LLM_PROVIDER` | `anthropic_foundry` | Which LLM client to build (only `anthropic_foundry` for now) |
+| `LLM_MODEL` | `claude-opus-5-5-fast` | Foundry deployment name |
+| `ANTHROPIC_FOUNDRY_BASE_URL` | none | Foundry endpoint, `https://<resource>.services.ai.azure.com/anthropic` |
+| `ANTHROPIC_FOUNDRY_API_KEY` | none | Foundry API key |
 
 A folder that doesn't exist stops the app at startup with an error naming the variable.
+
+The container sees `.env` through the code mount at `/app`; it is never copied into the image (`.dockerignore`). After editing `.env`, the next `exec` or `run` picks it up, with no rebuild needed.
 
 ## Start and stop
 
@@ -50,8 +56,11 @@ docker compose --profile dev down
 ## Run things in the running container
 
 ```bash
-# Tests
+# Tests (fast only: fakes, no network, free)
 docker compose --profile dev exec dev uv run pytest
+
+# Live tests: call Claude on Foundry, cost money, need the Foundry values in .env
+docker compose --profile dev exec dev uv run pytest -m slow -v
 
 # Lint
 docker compose --profile dev exec dev uv run ruff check
@@ -102,3 +111,5 @@ docker compose --profile dev build --no-cache
 - **`no service selected` or nothing starts**: the `dev` service only starts with `--profile dev` (or `COMPOSE_PROFILES=dev`).
 - **A new dependency isn't found**: rebuild the image (see above). Code changes don't need a rebuild; dependency changes do.
 - **`Cannot connect to the Docker daemon` / `500 Internal Server Error`**: Docker Desktop isn't running, or hasn't finished starting.
+- **Plain `pytest` reports some tests as "deselected"**: that's by design. Tests marked `slow` call the real API, so plain `pytest` deselects them (`addopts` in `pyproject.toml`).
+- **Live tests fail with an authentication or connection error**: check `ANTHROPIC_FOUNDRY_BASE_URL` and `ANTHROPIC_FOUNDRY_API_KEY` in `.env`.
