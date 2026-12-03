@@ -1,0 +1,12 @@
+# Keep the build context small and host-specific files out of the image.
+.git
+.venv
+.claude
+.pytest_cache
+.ruff_cache
+**/__pycache__
+.DS_Store
+DS_Store
+.env
+CLAUDE.local.md
+*.local.md

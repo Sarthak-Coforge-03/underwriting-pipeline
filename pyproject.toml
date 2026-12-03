@@ -1,0 +1,24 @@
+[project]
+name = "underwriting-pipeline"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Sarthak-Coforge-03", email = "sarthak.kakkar@coforge.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[project.scripts]
+underwriting-pipeline = "underwriting_pipeline:main"
+
+[tool.ruff]
+# Skill docs hold illustrative code snippets, not project code; keep ruff off them.
+extend-exclude = [".claude"]
+
+[build-system]
+requires = ["uv_build>=0.12.23,<0.13.0"]
+build-backend = "uv_build"
