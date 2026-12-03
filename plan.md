@@ -132,7 +132,8 @@ Plain-code nodes:
 
 ## 7. Data layer
 
-- Three JSON record sources, keyed by `borrower_id`: `credit_reports.json`, `employment.json`, `valuations.json` in `data/mock/`.
+- Three JSON record sources, one folder each in `data/mock/`: `credit_reports/`, `employment/`, `valuations/`. Each holds one `<borrower_id>.json` per borrower (e.g. `credit_reports/B-1003.json`), so a lookup reads one file and a missing file means `RecordNotFound`.
+- Folder paths come from `get_settings()` in `config.py` (pydantic-settings, `@lru_cache(maxsize=1)`), overridable through `.env` (see `.env.example`).
 - Each source sits behind an interface: `CreditBureau`, `EmploymentVerifier`, `PropertyValuer`.
 - Implementations: `Json…` classes for real runs, and in-memory ones for tests.
 - Getters wrapped in `@lru_cache(maxsize=1)` return the same instance for the whole process, the way you'd reuse one REST client. Each JSON file is loaded once.
@@ -206,7 +207,7 @@ underwriting-pipeline/                  # this repo
 ├── plan.md  plan.local.md  CLAUDE.md  pyproject.toml
 ├── src/underwriting_pipeline/
 │   ├── cli.py                          # run, run-all (replaces the placeholder main)
-│   ├── config.py                       # settings from the environment
+│   ├── config.py                       # Settings (pydantic-settings) + cached get_settings()
 │   ├── models/                         # Applicant, Enrichment, RiskAssessment, Decision, CaseState, AttemptRecord
 │   ├── data/repositories.py            # interfaces, Json and in-memory repositories, cached getters
 │   ├── llm/client.py                   # Anthropic client, wrap_anthropic, fault injection
@@ -214,7 +215,7 @@ underwriting-pipeline/                  # this repo
 │   ├── graph/                          # build.py, guarded.py, checks.py, nodes.py
 │   ├── telemetry/otel.py               # tracer and logger providers, file exporter
 │   └── report/                         # trace table, cost and latency summary
-├── data/mock/                          # credit_reports.json employment.json valuations.json
+├── data/mock/                          # credit_reports/ employment/ valuations/, one <borrower_id>.json each
 ├── data/submissions/                   # MI-001.txt MI-002.txt MI-003.txt
 ├── cases/  traces/                     # outputs, git-ignored
 ├── docs/cost-latency-analysis.md       # Part 4 write-up (filled in at M6)
@@ -227,7 +228,7 @@ Commands (planned):
 - `uv run underwriting-pipeline run-all`: all three cases, then the cost and latency summary.
 - `FAULT=risk_scoring:timeout:always@MI-003 uv run underwriting-pipeline run data/submissions/MI-003.txt`: the failure demo.
 
-Keys live in `.env`, which is never committed: `ANTHROPIC_API_KEY`, `LANGSMITH_TRACING`, `LANGSMITH_API_KEY`, `LANGSMITH_PROJECT=mi-underwriting`.
+Settings live in `.env`, which is never committed; `.env.example` lists every variable with its default. Keys to add as their features land: `ANTHROPIC_API_KEY`, `LANGSMITH_TRACING`, `LANGSMITH_API_KEY`, `LANGSMITH_PROJECT=mi-underwriting`.
 
 ---
 

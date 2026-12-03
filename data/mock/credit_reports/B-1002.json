@@ -1,0 +1,41 @@
+{
+  "borrower_id": "B-1002",
+  "report_date": "2026-11-18",
+  "credit_score": 590,
+  "accounts": [
+    {
+      "creditor": "Ridgeway Motors Credit",
+      "account_type": "auto_loan",
+      "balance": 17600,
+      "monthly_payment": 420,
+      "status": "30_days_late"
+    },
+    {
+      "creditor": "QuickCash Lending",
+      "account_type": "personal_loan",
+      "balance": 6300,
+      "monthly_payment": 210,
+      "status": "current"
+    },
+    {
+      "creditor": "Northbank Visa",
+      "account_type": "credit_card",
+      "balance": 3900,
+      "monthly_payment": 120,
+      "status": "current"
+    }
+  ],
+  "hard_inquiries": [
+    {
+      "creditor": "QuickCash Lending",
+      "inquiry_date": "2026-09-02"
+    }
+  ],
+  "public_records": [
+    {
+      "record_type": "bankruptcy_chapter_7",
+      "filed_date": "2025-01-14",
+      "discharged_date": "2025-05-20"
+    }
+  ]
+}

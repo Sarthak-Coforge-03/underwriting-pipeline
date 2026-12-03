@@ -14,6 +14,23 @@ Every command below uses `--profile dev`. To skip typing it, set it once in your
 export COMPOSE_PROFILES=dev
 ```
 
+## Configuration
+
+Settings are read from environment variables, then from a `.env` file in the repo root. Every setting has a default, so `.env` is optional. To change one:
+
+```bash
+cp .env.example .env   # then edit .env; it's git-ignored, never commit it
+```
+
+| Variable | Default | What it is |
+|---|---|---|
+| `CREDIT_REPORTS_DIR` | `data/mock/credit_reports` | Credit reports, one `<borrower_id>.json` each |
+| `EMPLOYMENT_DIR` | `data/mock/employment` | Employment records, one `<borrower_id>.json` each |
+| `VALUATIONS_DIR` | `data/mock/valuations` | Property valuations, one `<borrower_id>.json` each |
+| `SUBMISSIONS_DIR` | `data/submissions` | Underwriter reports, one `<case_id>.txt` each |
+
+A folder that doesn't exist stops the app at startup with an error naming the variable.
+
 ## Start and stop
 
 ```bash

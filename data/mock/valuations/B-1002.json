@@ -1,0 +1,8 @@
+{
+  "borrower_id": "B-1002",
+  "property_address": "1190 Ridge Road, Unit 4, Springfield",
+  "estimated_value": 305000,
+  "confidence": "medium",
+  "valuation_method": "automated_valuation_model",
+  "valuation_date": "2026-11-17"
+}

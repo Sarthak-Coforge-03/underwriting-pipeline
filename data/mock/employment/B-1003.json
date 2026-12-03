@@ -1,0 +1,19 @@
+{
+  "borrower_id": "B-1003",
+  "employer": "Northwind Logistics",
+  "position": "Operations Analyst",
+  "employment_status": "active_full_time",
+  "start_date": "2026-08-04",
+  "annual_salary": 92000,
+  "income_type": "salary",
+  "verified_date": "2026-11-20",
+  "previous_employers": [
+    {
+      "employer": "Contoso Freight",
+      "start_date": "2022-03-01",
+      "end_date": "2026-07-25",
+      "final_annual_salary": 88500
+    }
+  ],
+  "remarks": "Salary confirmed by HR. No guaranteed bonus or overtime. Probation period ended 2026-11-04."
+}
