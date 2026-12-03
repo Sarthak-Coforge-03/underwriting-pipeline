@@ -53,11 +53,14 @@ flowchart TD
 ```
 
 - **Orchestration:** LangGraph `StateGraph`. The graph state is the case record (section 4).
-- **LLM:** the Anthropic Python SDK, model `claude-opus-5-5` for all four agents, with effort set explicitly to `medium`, `max_retries=0` (our own retry logic is the only one, so every attempt is traced) and a timeout of about 60 seconds. Code checks `stop_reason` before reading output.
-- **Structured output:** each agent returns a Pydantic model; anything that fails validation counts as invalid output.
-- **Runtime:** one Python process started by the CLI. External services: the Claude API and LangSmith.
+- **LLM: adapter pattern.** Agents depend only on the `LlmAdapter` port (`llm/port.py`): `generate_structured(LlmRequest) -> LlmResult` (the parsed reply, the serving model, input and output tokens). Adapters translate vendor failures into neutral errors (`llm/errors.py`), each marked retryable or not, so retry logic never imports a vendor SDK.
+  - **The real adapter:** `AnthropicAdapter`, over Claude Opus 5.5 on **Microsoft Foundry**, deployment `claude-opus-5-5-fast`. `llm/factory.py` builds it from `LLM_PROVIDER` (only `anthropic_foundry` for now; adding a client means one builder plus one registry entry). It isn't cached: the entry point builds one adapter per run and injects it.
+  - **Settings:** effort explicitly `medium`, SDK `max_retries=0` (our own retry logic is the only one, so every attempt is traced), and a 60-second timeout per attempt. It checks `stop_reason` before reading output; a refusal or a cut-off reply is invalid output.
+  - **Refusals:** Foundry has no server-side refusal fallback, so a refusal is retried and then escalates to a human.
+- **Structured output:** each agent returns a Pydantic model (`messages.parse`); anything that fails validation counts as invalid output.
+- **Runtime:** one Python process started by the CLI. External services: Claude on Microsoft Foundry, and LangSmith.
 
-**Agents are plain functions; nodes are thin adapters.** Each agent function takes only what it reads, plus an injected LLM client and repositories, and returns its result. A small node adapter reads the agent's inputs from the state and writes its result back. This keeps every agent unit-testable without LangGraph (R2).
+**Agents are plain functions; nodes are thin adapters.** Each agent function takes only what it reads, plus an injected `LlmAdapter` and services, and returns its result. A small node adapter reads the agent's inputs from the state and writes its result back. This keeps every agent unit-testable without LangGraph (R2).
 
 ---
 
@@ -159,7 +162,7 @@ Plain-code nodes:
 2. **LangSmith.** LangGraph runs are traced automatically, and Claude calls through `wrap_anthropic`. Each run is tagged with `case_id`. Turned off in CI.
 3. **OpenTelemetry.** Spans and logs go to `traces/otel.jsonl` through a file exporter. Once a tracer provider is registered, the Anthropic SDK adds its own `anthropic.messages.create` span to each call, with the model, effort, stop reason and output tokens. It doesn't record input tokens (checked in SDK 2.14.0), so each attempt span sets `gen_ai.usage.input_tokens` and the cost itself.
 
-Cost per step = `input_tokens` × $4 / 1M + `output_tokens` × $20 / 1M (Opus 5.5). Opus 5.5 always reasons internally, and those tokens are billed as output, so output counts will look high.
+Cost per step = `input_tokens` × $8 / 1M + `output_tokens` × $40 / 1M: the fast-mode rate for the `claude-opus-5-5-fast` Foundry deployment, twice standard Opus 5.5 ($4 / $20). Opus 5.5 always reasons internally, and those tokens are billed as output, so output counts will look high.
 
 ---
 
@@ -169,7 +172,7 @@ Cost per step = `input_tokens` × $4 / 1M + `output_tokens` × $20 / 1M (Opus 5.
   - **Retried:** timeouts, connection errors, rate limits (429), server errors (5xx), and invalid output (schema, evidence or ratio check).
   - **Not retried:** bad requests, auth errors and `RecordNotFound` escalate on the first failure.
   - **It never raises.** It returns either the agent's result or `status = escalated`. The router then sends the graph to `escalate`, which skips the remaining agents and ends as REFER with a reason.
-- **Demo:** `FAULT=risk_scoring:timeout:always@MI-003`. The LLM client wrapper raises a simulated timeout on every risk-scoring call for MI-003.
+- **Demo:** `FAULT=risk_scoring:timeout:always@MI-003`. A `FaultInjectingAdapter` wraps the real adapter (it implements the same `LlmAdapter` port) and raises a simulated `LlmTimeout` on every risk-scoring call for MI-003.
   - **Expected:** 3 failed attempts in the trace, then escalated, REFER set by code, `recommendation_agent` never runs, and no crash.
 - **Decision safety net:** `decision_check` stops an LLM approve that the rules don't allow, so there's no silent wrong answer.
 
@@ -192,14 +195,11 @@ Test style follows `CLAUDE.local.md` and `.claude/skills/aaa-unit-testing`:
 | failure path | MI-003 with the timeout fault | no exception; escalated; REFER by code; 3 attempts; recommendation not run |
 | checks and repositories | constructed values | evidence, ratio and contradiction checks; same cached instance; `RecordNotFound` |
 
-**Live vs. fast tests: needs your decision.** D19 says every test calls Claude for real, including in CI. Two things in the repo pull the other way:
-- The `aaa-unit-testing` skill says fakes by default, and anything that costs money gets the `slow` marker.
-- The Stop hook runs the full `pytest` at the end of every Claude turn, so live tests would call Claude every turn.
-
-Proposed:
-- Each LLM test exists in two forms: a fast one with a fake LLM client, and a live one marked `slow` that calls Claude.
-- The Stop hook and CI stage 1 run `-m "not slow"`.
-- CI stage 2 runs the live tests with `ANTHROPIC_API_KEY` from a repository secret, so CI still calls Claude.
+**Live vs. fast tests (decided, replaces D19).**
+- **Two forms per agent test:** a fast one with `FakeLlmAdapter` (`tests/fakes.py`), and a live one marked `slow` that calls Claude on Foundry.
+- **Fast by default:** `pyproject.toml` sets `addopts = "-m 'not slow'"`, so a plain `pytest` (the Stop hook, CI stage 1) never calls Claude. Live tests run with `pytest -m slow`.
+- **CI stage 2** runs the live tests with `ANTHROPIC_FOUNDRY_BASE_URL` and `ANTHROPIC_FOUNDRY_API_KEY` from repository secrets, so CI still calls Claude.
+- **Why D19 changed:** the `aaa-unit-testing` skill says fakes by default and `slow` for anything that costs money, and the Stop hook runs `pytest` after every Claude turn.
 
 **CI:** GitHub Actions. Steps: `uv sync --frozen`, `uv run ruff check`, `uv run ruff format --check`, `uv run pytest`. LangSmith tracing is off in CI (`LANGSMITH_TRACING=false`).
 
@@ -226,7 +226,11 @@ underwriting-pipeline/                  # this repo
 │   │   ├── repository.py               # TextFileSubmissionRepository (<case_id>.txt or .md)
 │   │   ├── service.py                  # empty / 50 KB rules
 │   │   └── providers.py                # @lru_cache(maxsize=1) getters
-│   ├── llm/client.py                   # Anthropic client, wrap_anthropic, fault injection
+│   ├── llm/                            # adapter pattern; agents see only the port
+│   │   ├── port.py  errors.py          # LlmAdapter, LlmRequest, LlmResult; neutral errors (retryable or not)
+│   │   ├── anthropic_adapter.py        # the only module importing `anthropic`; wrap_anthropic (M2)
+│   │   ├── factory.py                  # build_llm_adapter(settings): LLM_PROVIDER → builder (not cached)
+│   │   └── fault_injection.py          # FaultInjectingAdapter (M5)
 │   ├── agents/                         # intake_agent, enrichment_agent, risk_scoring_agent, recommendation_agent
 │   ├── graph/                          # build.py, guarded.py, checks.py, nodes.py
 │   ├── telemetry/otel.py               # tracer and logger providers, file exporter
@@ -244,7 +248,7 @@ Commands (planned):
 - `uv run underwriting-pipeline run-all`: every case in `data/submissions/`, then the cost and latency summary.
 - `FAULT=risk_scoring:timeout:always@MI-003 uv run underwriting-pipeline run MI-003`: the failure demo.
 
-Settings live in `.env`, which is never committed; `.env.example` lists every variable with its default. Keys to add as their features land: `ANTHROPIC_API_KEY`, `LANGSMITH_TRACING`, `LANGSMITH_API_KEY`, `LANGSMITH_PROJECT=mi-underwriting`.
+Settings live in `.env`, which is never committed; `.env.example` lists every variable with its default. LLM keys (in place): `LLM_PROVIDER`, `LLM_MODEL`, `ANTHROPIC_FOUNDRY_BASE_URL`, `ANTHROPIC_FOUNDRY_API_KEY`. Keys to add as their features land: `LANGSMITH_TRACING`, `LANGSMITH_API_KEY`, `LANGSMITH_PROJECT=mi-underwriting`.
 
 ---
 
@@ -271,6 +275,5 @@ RabbitMQ, Docker, the FastAPI ingest service, Grafana, the "fail once, then reco
 
 ## 14. Open questions
 
-- **Tests:** fast and live layers as proposed in section 10, or keep D19 as is?
-- **LangSmith:** does `wrap_anthropic` trace the exact SDK method we use for structured output? Check at M2. If not, use `messages.create` with `output_config.format` and validate with Pydantic ourselves.
+- **LangSmith:** does `wrap_anthropic` trace `messages.parse` on an `AnthropicFoundry` client? Check at M2. If not, use `messages.create` with `output_config.format` and validate with Pydantic ourselves.
 - **Sample reports:** vary the layout of the 3 reports (one tidy, one terse, one rambling) to test intake properly?

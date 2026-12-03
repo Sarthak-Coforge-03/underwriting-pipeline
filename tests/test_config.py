@@ -6,10 +6,10 @@ from pydantic import ValidationError
 from underwriting_pipeline.config import Settings, get_settings
 
 
-def test_settings_without_overrides_uses_repo_data_folders(
+def test_settings_without_overrides_uses_repo_defaults(
     project_folder: Path,
 ) -> None:
-    """With no .env and no variables set, every folder falls back to its repo default."""
+    """With no .env and no variables set, folders use repo defaults, LLM is Foundry fast, keys unset."""
     settings = Settings()
 
     assert settings.model_dump() == {
@@ -17,6 +17,10 @@ def test_settings_without_overrides_uses_repo_data_folders(
         "employment_dir": Path("data/mock/employment"),
         "valuations_dir": Path("data/mock/valuations"),
         "submissions_dir": Path("data/submissions"),
+        "llm_provider": "anthropic_foundry",
+        "llm_model": "claude-opus-5-5-fast",
+        "anthropic_foundry_base_url": None,
+        "anthropic_foundry_api_key": None,
     }
 
 

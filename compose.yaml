@@ -8,6 +8,8 @@ services:
     working_dir: /app
     volumes:
       # Live code: edits on the host are seen in the container immediately.
+      # This mount is also how .env (Foundry key) reaches the app, which reads /app/.env;
+      # .dockerignore keeps it out of the image, so secrets are never baked in.
       - .:/app
     environment:
       # Keep __pycache__ out of the mounted host folder.
