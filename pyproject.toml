@@ -8,6 +8,9 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
+    "langgraph>=1.2.25",
+    "langsmith>=0.16.6",
+    "opentelemetry-sdk>=1.45.3",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.3",
     "pytest>=9.2.0",
