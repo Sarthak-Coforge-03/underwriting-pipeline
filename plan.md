@@ -137,7 +137,8 @@ Plain-code nodes:
 - All data access lives in `src/underwriting_pipeline/records/`, which never imports the pipeline (agents, graph). A FastAPI layer could reuse it as-is.
 - **Models** (`records/models.py`): `CreditReport`, `EmploymentRecord`, `PropertyValuation`, matching the JSON field for field. `EmploymentRecord.employer` is the current job and `previous_employers` lists earlier ones; both use the same `Employer` model (`end_date` is `None` while the job is current). All models are frozen with `extra="forbid"`, and lists are tuples, so a shared instance can't be changed and a typo in the data is an error.
 - **Base class** (`records/repositories/base.py`): `Repository[RecordT]`. Its `get(record_id)` holds the rules every storage shares: it rejects IDs outside `[A-Za-z0-9-]` with `InvalidRecordId`, and raises `RecordNotFound` when nothing is found. A subclass implements only `_find()`. Implementations: `JsonFileRepository` (one `<id>.json` per record) for real runs, `InMemoryRepository` for tests. Moving to SQL means adding one subclass.
-- **Next step:** one service per source (`CreditReportService`, `EmploymentService`, `ValuationService`), plus `providers.py`: getters wrapped in `@lru_cache(maxsize=1)` that return the same repository and service instances for the whole process, the way you'd reuse one REST client.
+- **Services** (`records/services.py`): one per source (`CreditReportService.get_credit_report`, `EmploymentService.get_employment_record`, `ValuationService.get_property_valuation`), each taking its repository in `__init__`. Agents depend on services, not storage; source-specific rules go here.
+- **Providers** (`records/providers.py`): getters wrapped in `@lru_cache(maxsize=1)` (e.g. `get_credit_report_service()`) that build the repositories from `get_settings()` and return the same repository and service instances for the whole process, the way you'd reuse one REST client. Tests clear them with `.cache_clear()`.
 - An unknown `borrower_id` raises `RecordNotFound`. That's not retryable, so the case escalates.
 
 ---
@@ -212,8 +213,8 @@ underwriting-pipeline/                  # this repo
 │   ├── records/                        # data access, independent of the pipeline (reusable by an API)
 │   │   ├── models.py  errors.py        # frozen record models; RecordNotFound, InvalidRecordId
 │   │   ├── repositories/               # base.py (Repository base class), json_file.py, in_memory.py
-│   │   ├── services.py                 # next step: one service per source
-│   │   └── providers.py                # next step: @lru_cache(maxsize=1) getters
+│   │   ├── services.py                 # one service per source
+│   │   └── providers.py                # @lru_cache(maxsize=1) getters
 │   ├── llm/client.py                   # Anthropic client, wrap_anthropic, fault injection
 │   ├── agents/                         # intake_agent, enrichment_agent, risk_scoring_agent, recommendation_agent
 │   ├── graph/                          # build.py, guarded.py, checks.py, nodes.py
