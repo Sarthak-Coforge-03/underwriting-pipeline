@@ -1,0 +1,98 @@
+[
+  {
+    "borrower_id": "B-1001",
+    "report_date": "2026-11-12",
+    "credit_score": 762,
+    "accounts": [
+      {
+        "creditor": "Springfield Auto Finance",
+        "account_type": "auto_loan",
+        "balance": 14200,
+        "monthly_payment": 450,
+        "status": "current"
+      },
+      {
+        "creditor": "Northbank Visa",
+        "account_type": "credit_card",
+        "balance": 0,
+        "monthly_payment": 0,
+        "status": "current"
+      }
+    ],
+    "hard_inquiries": [],
+    "public_records": []
+  },
+  {
+    "borrower_id": "B-1002",
+    "report_date": "2026-11-18",
+    "credit_score": 590,
+    "accounts": [
+      {
+        "creditor": "Ridgeway Motors Credit",
+        "account_type": "auto_loan",
+        "balance": 17600,
+        "monthly_payment": 420,
+        "status": "30_days_late"
+      },
+      {
+        "creditor": "QuickCash Lending",
+        "account_type": "personal_loan",
+        "balance": 6300,
+        "monthly_payment": 210,
+        "status": "current"
+      },
+      {
+        "creditor": "Northbank Visa",
+        "account_type": "credit_card",
+        "balance": 3900,
+        "monthly_payment": 120,
+        "status": "current"
+      }
+    ],
+    "hard_inquiries": [
+      {
+        "creditor": "QuickCash Lending",
+        "inquiry_date": "2026-09-02"
+      }
+    ],
+    "public_records": [
+      {
+        "record_type": "bankruptcy_chapter_7",
+        "filed_date": "2025-01-14",
+        "discharged_date": "2025-05-20"
+      }
+    ]
+  },
+  {
+    "borrower_id": "B-1003",
+    "report_date": "2026-11-15",
+    "credit_score": 684,
+    "accounts": [
+      {
+        "creditor": "Federal Student Aid Servicer",
+        "account_type": "student_loan",
+        "balance": 38400,
+        "monthly_payment": 650,
+        "status": "current"
+      },
+      {
+        "creditor": "Northbank Visa",
+        "account_type": "credit_card",
+        "balance": 4900,
+        "monthly_payment": 150,
+        "status": "current"
+      }
+    ],
+    "hard_inquiries": [
+      {
+        "creditor": "Lakeside Auto Credit",
+        "inquiry_date": "2026-10-08"
+      },
+      {
+        "creditor": "Metro Furniture Finance",
+        "inquiry_date": "2026-10-21"
+      }
+    ],
+    "public_records": []
+  }
+]

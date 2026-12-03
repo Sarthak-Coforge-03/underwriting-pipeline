@@ -1,0 +1,35 @@
+MORTGAGE INSURANCE SUBMISSION REPORT
+Lender: Acme Home Loans
+Prepared by: L. Moreno, Senior Underwriter
+Date: 2026-11-14
+
+BORROWER
+- Name: Maya Chen
+- Borrower ID: B-1001
+
+EMPLOYMENT AND INCOME
+- Employer: Harborview Medical Group (Registered Nurse)
+- Time at employer: 6 years
+- Stated annual income: $132,000 (salary)
+
+DEBTS AND CREDIT
+- Monthly debt payments: $450 (auto loan), not counting the new mortgage
+- Credit score from our pull: 762
+
+LOAN
+- Purchase price: $400,000
+- Loan amount: $360,000 (10% down)
+- Term: 30 years
+- Proposed monthly housing payment (PITI): $2,450
+
+PROPERTY
+- Address: 27 Willow Court, Springfield
+- Type: single-family home
+- Occupancy: primary residence
+
+FUNDS
+- Down payment: $40,000 from savings
+- Pending documents: none
+
+REMARKS
+Clean file. Long, stable employment history and low debt.
