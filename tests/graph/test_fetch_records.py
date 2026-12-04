@@ -14,7 +14,7 @@ from tests.samples import (
 from underwriting_pipeline.graph.context import PipelineContext
 from underwriting_pipeline.graph.errors import MissingBorrowerId
 from underwriting_pipeline.graph.nodes.fetch_records import fetch_records_node
-from underwriting_pipeline.models.applicant import Applicant, IntakeFlags
+from underwriting_pipeline.models.applicant import Applicant, IntakeFlag, IntakeFlags
 from underwriting_pipeline.models.case_state import CaseState
 
 STARTED_AT = datetime(2026, 11, 20, 9, 0, 0, tzinfo=UTC)
@@ -23,8 +23,11 @@ STARTED_AT = datetime(2026, 11, 20, 9, 0, 0, tzinfo=UTC)
 def test_fetch_records_node_missing_borrower_id_raises_missing_borrower_id() -> None:
     """An applicant whose borrower_id is null can't have records looked up, so the step stops."""
     details = build_mi003_details().model_copy(update={"borrower_id": None})
+    missing_borrower_id_flag = IntakeFlag(item_id="F1", description="borrower_id")
     flags = IntakeFlags(
-        missing_required_fields=["borrower_id"], conflicts=[], pending_documents=[]
+        missing_required_fields=[missing_borrower_id_flag],
+        conflicts=[],
+        pending_documents=[],
     )
     state = CaseState(
         case_id="MI-003",

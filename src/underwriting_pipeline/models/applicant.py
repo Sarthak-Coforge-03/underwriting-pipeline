@@ -78,8 +78,25 @@ class IntakeExtraction(BaseModel):
     pending_documents: list[str]
 
 
+class IntakeFlag(BaseModel):
+    """One open item from intake, numbered by code so later steps can cite it, e.g. F2.
+
+    Attributes:
+        item_id: "F" plus its position across all flags, from 1, e.g. "F2".
+        description: the missing field's name (e.g. "property_type"), or the LLM's
+            wording of the conflict or pending document.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    item_id: str
+    description: str
+
+
 class IntakeFlags(BaseModel):
     """Reasons a case may not be approved automatically; the decision step reads these.
+
+    Numbered in one sequence, in this order: missing fields, conflicts, pending documents.
 
     Attributes:
         missing_required_fields: required fields the report lacks, computed by code.
@@ -89,9 +106,9 @@ class IntakeFlags(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    missing_required_fields: list[str]
-    conflicts: list[str]
-    pending_documents: list[str]
+    missing_required_fields: list[IntakeFlag]
+    conflicts: list[IntakeFlag]
+    pending_documents: list[IntakeFlag]
 
 
 class Applicant(BaseModel):
