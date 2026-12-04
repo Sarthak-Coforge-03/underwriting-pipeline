@@ -28,6 +28,8 @@ cp .env.example .env   # then edit .env; it's git-ignored, never commit it
 | `EMPLOYMENT_DIR` | `data/mock/employment` | Employment records, one `<borrower_id>.json` each |
 | `VALUATIONS_DIR` | `data/mock/valuations` | Property valuations, one `<borrower_id>.json` each |
 | `SUBMISSIONS_DIR` | `data/submissions` | Underwriter reports, one `<case_id>.txt` each |
+| `CASES_DIR` | `cases` | Output: finished case records, one `<case_id>.json` each; created if missing |
+| `TRACES_DIR` | `traces` | Output: trace records, one `<case_id>.jsonl` each, plus OpenTelemetry spans in `otel.jsonl`; created if missing |
 | `LLM_PROVIDER` | `anthropic_foundry` | Which LLM client to build (only `anthropic_foundry` for now) |
 | `LLM_MODEL` | `claude-opus-5-5-fast` | Foundry deployment name; must have a price in `llm/pricing.py`, or startup fails |
 | `ANTHROPIC_FOUNDRY_BASE_URL` | none | Foundry endpoint, `https://<resource>.services.ai.azure.com/anthropic` |
@@ -36,7 +38,7 @@ cp .env.example .env   # then edit .env; it's git-ignored, never commit it
 | `LANGSMITH_API_KEY` | none | LangSmith API key |
 | `LANGSMITH_PROJECT` | `mi-underwriting` | LangSmith project the runs go to |
 
-A folder that doesn't exist stops the app at startup with an error naming the variable.
+An input folder that doesn't exist stops the app at startup with an error naming the variable; the output folders (`CASES_DIR`, `TRACES_DIR`) are created on the first run.
 
 The container sees `.env` through the code mount at `/app`; it is never copied into the image (`.dockerignore`). After editing `.env`, the next `exec` or `run` picks it up, with no rebuild needed.
 
@@ -74,8 +76,9 @@ docker compose --profile dev exec dev uv run ruff format --check
 # Apply formatting
 docker compose --profile dev exec dev uv run ruff format
 
-# Run the app
-docker compose --profile dev exec dev uv run underwriting-pipeline
+# Run one case (calls Claude: costs money, needs the Foundry values in .env).
+# Prints the trace table, writes MI-003.json to CASES_DIR and MI-003.jsonl to TRACES_DIR
+docker compose --profile dev exec dev uv run underwriting-pipeline run MI-003
 
 # Open a shell inside the container
 docker compose --profile dev exec dev bash

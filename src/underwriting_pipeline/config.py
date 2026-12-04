@@ -17,6 +17,9 @@ DEFAULT_CREDIT_REPORTS_DIR = Path("data/mock/credit_reports")
 DEFAULT_EMPLOYMENT_DIR = Path("data/mock/employment")
 DEFAULT_VALUATIONS_DIR = Path("data/mock/valuations")
 DEFAULT_SUBMISSIONS_DIR = Path("data/submissions")
+DEFAULT_CASES_DIR = Path("cases")
+DEFAULT_TRACES_DIR = Path("traces")
+OTEL_TRACES_FILE_NAME = "otel.jsonl"
 DEFAULT_LLM_PROVIDER: LlmProvider = "anthropic_foundry"
 # Fast mode on Foundry is its own deployment, billed at $8 / $40 per 1M tokens.
 DEFAULT_LLM_MODEL = "claude-opus-5-5-fast"
@@ -35,6 +38,8 @@ class Settings(BaseSettings):
         employment_dir: folder of employment records, one <borrower_id>.json each.
         valuations_dir: folder of property valuations, one <borrower_id>.json each.
         submissions_dir: folder of underwriter reports, one <case_id>.txt each.
+        cases_dir: where finished case records go, one <case_id>.json each.
+        traces_dir: where trace records go, one <case_id>.jsonl each, plus otel.jsonl.
         llm_provider: which builder in llm/factory.py makes the adapter.
         llm_model: the model ID, or on Foundry the deployment name.
         anthropic_foundry_base_url: the Foundry endpoint, e.g.
@@ -60,6 +65,9 @@ class Settings(BaseSettings):
     employment_dir: DirectoryPath = DEFAULT_EMPLOYMENT_DIR
     valuations_dir: DirectoryPath = DEFAULT_VALUATIONS_DIR
     submissions_dir: DirectoryPath = DEFAULT_SUBMISSIONS_DIR
+    # Output folders: plain Path, because the run creates them on first write.
+    cases_dir: Path = DEFAULT_CASES_DIR
+    traces_dir: Path = DEFAULT_TRACES_DIR
     llm_provider: LlmProvider = DEFAULT_LLM_PROVIDER
     llm_model: str = DEFAULT_LLM_MODEL
     anthropic_foundry_base_url: str | None = None
@@ -67,6 +75,15 @@ class Settings(BaseSettings):
     langsmith_tracing: bool = False
     langsmith_api_key: SecretStr | None = None
     langsmith_project: str = DEFAULT_LANGSMITH_PROJECT
+
+    @property
+    def otel_traces_file(self) -> Path:
+        """The OpenTelemetry span file, kept beside the trace records so TRACES_DIR moves both.
+
+        Returns:
+            traces_dir / "otel.jsonl", e.g. Path("traces/otel.jsonl").
+        """
+        return self.traces_dir / OTEL_TRACES_FILE_NAME
 
     @model_validator(mode="after")
     def _require_langsmith_key_when_tracing(self) -> "Settings":

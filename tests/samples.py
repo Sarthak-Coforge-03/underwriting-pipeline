@@ -3,10 +3,11 @@
 Mirrors data/submissions/MI-003.txt and data/mock/*/B-1003.json, so tests never read data/.
 """
 
-from datetime import date
+from datetime import UTC, date, datetime
 
 from underwriting_pipeline.data_access.repositories.in_memory import InMemoryRepository
 from underwriting_pipeline.models.applicant import ApplicantDetails, IntakeExtraction
+from underwriting_pipeline.models.attempt import AttemptRecord
 from underwriting_pipeline.models.evidence import (
     DownPaymentSourceEvidence,
     DurationEvidence,
@@ -212,3 +213,36 @@ def build_b1003_records_service() -> BorrowerRecordsService:
         employment_service=EmploymentService(employment_repository),
         valuation_service=ValuationService(valuation_repository),
     )
+
+
+def build_mi003_attempts() -> list[AttemptRecord]:
+    """Two finished agent steps for MI-003 with round numbers, for trace output tests.
+
+    Returns:
+        [intake: 1500 ms, 1200/900 tokens, $0.0456; enrichment: 2000 ms, 1800/600 tokens, $0.0384].
+    """
+    intake_attempt = AttemptRecord(
+        case_id="MI-003",
+        stage="intake",
+        started_at=datetime(2026, 11, 20, 9, 0, 0, tzinfo=UTC),
+        duration_ms=1500,
+        agent_input={"report_text": "Hi team, ..."},
+        agent_output={"borrower_id": "B-1003"},
+        model="claude-opus-5-5-fast",
+        input_tokens=1200,
+        output_tokens=900,
+        cost_usd=0.0456,
+    )
+    enrichment_attempt = AttemptRecord(
+        case_id="MI-003",
+        stage="enrichment",
+        started_at=datetime(2026, 11, 20, 9, 0, 2, tzinfo=UTC),
+        duration_ms=2000,
+        agent_input={"applicant_details": {"borrower_id": "B-1003"}},
+        agent_output={"discrepancies": []},
+        model="claude-opus-5-5-fast",
+        input_tokens=1800,
+        output_tokens=600,
+        cost_usd=0.0384,
+    )
+    return [intake_attempt, enrichment_attempt]

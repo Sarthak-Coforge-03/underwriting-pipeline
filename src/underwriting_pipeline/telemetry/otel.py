@@ -17,7 +17,6 @@ from opentelemetry.sdk.trace.export import (
 )
 
 SERVICE_NAME = "underwriting-pipeline"
-DEFAULT_OTEL_TRACES_FILE = Path("traces/otel.jsonl")
 
 
 class JsonLinesFileSpanExporter(SpanExporter):
@@ -59,7 +58,7 @@ def build_tracer_provider(traces_file: Path) -> TracerProvider:
     Doesn't set the global provider, so tests can each build their own.
 
     Args:
-        traces_file: where spans go, e.g. DEFAULT_OTEL_TRACES_FILE.
+        traces_file: where spans go, e.g. settings.otel_traces_file.
 
     Returns:
         A TracerProvider tagged with SERVICE_NAME, writing through a JsonLinesFileSpanExporter.
@@ -73,13 +72,11 @@ def build_tracer_provider(traces_file: Path) -> TracerProvider:
     return tracer_provider
 
 
-def configure_telemetry(
-    traces_file: Path = DEFAULT_OTEL_TRACES_FILE,
-) -> TracerProvider:
+def configure_telemetry(traces_file: Path) -> TracerProvider:
     """Make a file-writing tracer provider the process-wide one; call once, at start-up.
 
     Args:
-        traces_file: where spans go; default traces/otel.jsonl.
+        traces_file: where spans go, e.g. settings.otel_traces_file.
 
     Returns:
         The provider now set as the global tracer provider.
