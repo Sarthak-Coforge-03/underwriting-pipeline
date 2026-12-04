@@ -40,7 +40,7 @@ def test_intake_agent_returns_the_llm_calls_model_and_tokens() -> None:
         "model": agent_result.model,
         "input_tokens": agent_result.input_tokens,
         "output_tokens": agent_result.output_tokens,
-    } == {"model": "fake-model", "input_tokens": 1200, "output_tokens": 900}
+    } == {"model": "claude-opus-5-5-fast", "input_tokens": 1200, "output_tokens": 900}
 
 
 def test_intake_agent_unbacked_quote_raises_invalid_agent_output() -> None:

@@ -1,10 +1,15 @@
 """The case record: the LangGraph state shared by every step of the pipeline."""
 
+import operator
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
+from underwriting_pipeline.models.applicant import Applicant
+from underwriting_pipeline.models.attempt import AttemptRecord
+from underwriting_pipeline.models.enrichment import Enrichment
+from underwriting_pipeline.records.models import BorrowerRecords
 from underwriting_pipeline.submissions.models import Submission
 
 CaseStatus = Literal["in_progress", "completed", "escalated"]
@@ -15,8 +20,6 @@ class CaseState(BaseModel):
 
     Not frozen, because LangGraph merges each node's update into it. extra="forbid",
     so a node writing a misspelled field fails instead of being silently ignored.
-    Agent outputs (applicant, enrichment, risk, decision) and attempts are added
-    with the agents that produce them.
 
     Attributes:
         case_id: the case's ID, e.g. "MI-003".
@@ -24,6 +27,10 @@ class CaseState(BaseModel):
         report_text: the underwriter's report, exactly as submitted.
         started_at: when the run started (UTC).
         finished_at: when the run finished (UTC); None while it's running.
+        applicant: intake's result; None until intake has run.
+        borrower_records: the borrower's three records; None until fetch_records has run.
+        enrichment: enrichment's result; None until enrichment has run.
+        attempts: one trace record per agent step, in the order they ran.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -33,6 +40,12 @@ class CaseState(BaseModel):
     report_text: str
     started_at: datetime
     finished_at: datetime | None = None
+    applicant: Applicant | None = None
+    borrower_records: BorrowerRecords | None = None
+    enrichment: Enrichment | None = None
+    # operator.add is LangGraph's reducer: a node returns only its new records,
+    # and LangGraph appends them instead of replacing the list.
+    attempts: Annotated[list[AttemptRecord], operator.add] = Field(default_factory=list)
 
 
 def start_case(submission: Submission, started_at: datetime) -> CaseState:
