@@ -60,6 +60,16 @@ def test_settings_missing_folder_raises_validation_error(
         Settings()
 
 
+def test_settings_unpriced_llm_model_raises_validation_error(
+    project_folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """LLM_MODEL=gpt-x has no price in PRICE_BY_MODEL, so loading settings fails at startup."""
+    monkeypatch.setenv("LLM_MODEL", "gpt-x")
+
+    with pytest.raises(ValidationError):
+        Settings()
+
+
 def test_get_settings_called_twice_returns_same_instance(
     project_folder: Path,
 ) -> None:

@@ -4,8 +4,10 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import DirectoryPath, SecretStr
+from pydantic import DirectoryPath, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from underwriting_pipeline.llm.pricing import UnknownModelPrice, get_model_price
 
 # Every value needs a builder in llm/factory.py; a test checks they stay in step.
 LlmProvider = Literal["anthropic_foundry"]
@@ -59,6 +61,28 @@ class Settings(BaseSettings):
     anthropic_foundry_base_url: str | None = None
     anthropic_foundry_api_key: SecretStr | None = None
 
+    @field_validator("llm_model")
+    @classmethod
+    def _require_priced_model(cls, llm_model: str) -> str:
+        """Refuse a model with no price, so no run ever traces an unknown cost.
+
+        Args:
+            llm_model: the configured model or deployment name.
+
+        Returns:
+            llm_model, unchanged.
+
+        Raises:
+            ValueError: if PRICE_BY_MODEL has no entry for it; pydantic reports it
+                as a ValidationError naming LLM_MODEL.
+        """
+        try:
+            get_model_price(llm_model)
+        except UnknownModelPrice as error:
+            # Only ValueError becomes a ValidationError; a LookupError would escape raw.
+            raise ValueError(str(error)) from error
+        return llm_model
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
@@ -68,6 +92,7 @@ def get_settings() -> Settings:
         The same Settings instance on every call.
 
     Raises:
-        pydantic.ValidationError: if a configured folder doesn't exist.
+        pydantic.ValidationError: if a configured folder doesn't exist, or LLM_MODEL
+            has no price.
     """
     return Settings()

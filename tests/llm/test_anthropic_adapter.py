@@ -10,6 +10,7 @@ from underwriting_pipeline.llm.errors import InvalidAgentOutput, LlmTimeout
 from underwriting_pipeline.llm.port import LlmRequest, LlmResult
 
 DEPLOYMENT_NAME = "claude-opus-5-5-fast"
+BASE_MODEL_NAME = "claude-opus-5-5"
 
 
 class CapitalAnswer(BaseModel):
@@ -86,13 +87,14 @@ def _build_response(stop_reason: str, parsed_output: CapitalAnswer | None) -> ob
         stop_reason=stop_reason,
         stop_details=None,
         parsed_output=parsed_output,
-        model=DEPLOYMENT_NAME,
+        # Foundry may answer with the base model's name; the adapter must not use it.
+        model=BASE_MODEL_NAME,
         usage=SimpleNamespace(input_tokens=120, output_tokens=45),
     )
 
 
 def test_anthropic_adapter_end_turn_returns_parsed_output_and_tokens() -> None:
-    """An end_turn reply comes back as LlmResult with the parsed answer, model and token counts."""
+    """An end_turn reply comes back as LlmResult with the answer, the deployment called and tokens."""
     response = _build_response("end_turn", CapitalAnswer(capital="Paris"))
     adapter = _build_adapter(StubMessages(response=response))
 
