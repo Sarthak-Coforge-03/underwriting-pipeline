@@ -29,7 +29,26 @@ extend-exclude = [".claude"]
 markers = ["slow: calls the real Claude API; costs money, run with -m slow"]
 # Fast by default, so the Stop hook and CI's first stage never call Claude.
 addopts = "-m 'not slow'"
+# Coverage is opt-in (pytest --cov), not in addopts: running one test file would
+# measure only part of the package and always fail the threshold.
+
+[tool.coverage.run]
+# Only our package, not the tests or installed libraries.
+source = ["underwriting_pipeline"]
+# An if whose other path never runs counts as a miss, not just unrun lines.
+branch = true
+
+[tool.coverage.report]
+# pytest --cov exits non-zero below this; CI always runs with --cov.
+fail_under = 95
+show_missing = true
+skip_covered = true
 
 [build-system]
 requires = ["uv_build>=0.12.23,<0.13.0"]
 build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest-cov>=7.1.0",
+]

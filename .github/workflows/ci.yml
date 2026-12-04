@@ -41,5 +41,6 @@ jobs:
       - name: Format check (ruff format --check)
         run: uv run ruff format --check
 
-      - name: Tests (pytest)
-        run: uv run pytest
+      # The 95% minimum is fail_under in pyproject.toml's [tool.coverage.report].
+      - name: Tests with coverage (95% minimum)
+        run: uv run pytest --cov --cov-report=term-missing
