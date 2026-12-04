@@ -1,7 +1,7 @@
 import pytest
 
 from tests.fakes import FakeLlmAdapter
-from tests.samples import build_b1003_records_service, build_mi003_details
+from tests.samples import build_b1003_records, build_mi003_details
 from underwriting_pipeline.agents.enrichment import enrichment_agent
 from underwriting_pipeline.config import get_settings
 from underwriting_pipeline.llm.errors import InvalidAgentOutput
@@ -40,8 +40,8 @@ def test_enrichment_agent_verified_income_comes_from_record_not_llm() -> None:
     llm = FakeLlmAdapter(findings)
 
     enrichment = enrichment_agent(
-        build_mi003_details(), llm, build_b1003_records_service()
-    )
+        build_mi003_details(), build_b1003_records(), llm
+    ).output
 
     assert enrichment.verified.annual_income == 92000
 
@@ -52,7 +52,7 @@ def test_enrichment_agent_unknown_field_name_raises_invalid_agent_output() -> No
     llm = FakeLlmAdapter(findings)
 
     with pytest.raises(InvalidAgentOutput):
-        enrichment_agent(build_mi003_details(), llm, build_b1003_records_service())
+        enrichment_agent(build_mi003_details(), build_b1003_records(), llm)
 
 
 # ---------- live: calls Claude on Foundry; run with `pytest -m slow` ----------
@@ -70,8 +70,8 @@ def test_enrichment_agent_live_mi003_finds_income_gap_and_inquiries(
 ) -> None:
     """Claude compares MI-003 with B-1003's records: income 120k vs 92k, and the unmentioned inquiries."""
     enrichment = enrichment_agent(
-        build_mi003_details(), live_llm, build_b1003_records_service()
-    )
+        build_mi003_details(), build_b1003_records(), live_llm
+    ).output
 
     discrepancy_fields = [item.field_name for item in enrichment.discrepancies]
     new_data_sources = [item.source for item in enrichment.new_data]

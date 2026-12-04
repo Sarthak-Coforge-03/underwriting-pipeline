@@ -19,7 +19,7 @@ dependencies = [
 ]
 
 [project.scripts]
-underwriting-pipeline = "underwriting_pipeline:main"
+underwriting-pipeline = "underwriting_pipeline.cli:main"
 
 [tool.ruff]
 # Skill docs hold illustrative code snippets, not project code; keep ruff off them.

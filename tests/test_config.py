@@ -9,7 +9,7 @@ from underwriting_pipeline.config import Settings, get_settings
 def test_settings_without_overrides_uses_repo_defaults(
     project_folder: Path,
 ) -> None:
-    """With no .env and no variables set, folders use repo defaults, LLM is Foundry fast, keys unset."""
+    """No .env or variables: repo folders, cases/ and traces/ (need not exist yet), Foundry fast, LangSmith off."""
     settings = Settings()
 
     assert settings.model_dump() == {
@@ -17,10 +17,15 @@ def test_settings_without_overrides_uses_repo_defaults(
         "employment_dir": Path("data/mock/employment"),
         "valuations_dir": Path("data/mock/valuations"),
         "submissions_dir": Path("data/submissions"),
+        "cases_dir": Path("cases"),
+        "traces_dir": Path("traces"),
         "llm_provider": "anthropic_foundry",
         "llm_model": "claude-opus-5-5-fast",
         "anthropic_foundry_base_url": None,
         "anthropic_foundry_api_key": None,
+        "langsmith_tracing": False,
+        "langsmith_api_key": None,
+        "langsmith_project": "mi-underwriting",
     }
 
 
@@ -55,6 +60,26 @@ def test_settings_missing_folder_raises_validation_error(
 ) -> None:
     """CREDIT_REPORTS_DIR pointing at a folder that doesn't exist fails at load."""
     monkeypatch.setenv("CREDIT_REPORTS_DIR", "does/not/exist")
+
+    with pytest.raises(ValidationError):
+        Settings()
+
+
+def test_settings_unpriced_llm_model_raises_validation_error(
+    project_folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """LLM_MODEL=gpt-x has no price in PRICE_BY_MODEL, so loading settings fails at startup."""
+    monkeypatch.setenv("LLM_MODEL", "gpt-x")
+
+    with pytest.raises(ValidationError):
+        Settings()
+
+
+def test_settings_langsmith_tracing_without_key_raises_validation_error(
+    project_folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """LANGSMITH_TRACING=true with no LANGSMITH_API_KEY fails at startup, not mid-run."""
+    monkeypatch.setenv("LANGSMITH_TRACING", "true")
 
     with pytest.raises(ValidationError):
         Settings()

@@ -28,7 +28,8 @@ class LlmResult[OutputT: BaseModel](BaseModel):
 
     Attributes:
         parsed: the reply, validated as the request's output_model.
-        model: the model that actually served the call, e.g. "claude-opus-5-5".
+        model: the model or deployment the call was made to, e.g. "claude-opus-5-5-fast";
+            billing and pricing are per deployment.
         input_tokens: tokens sent, as billed.
         output_tokens: tokens generated, as billed (includes internal reasoning).
     """

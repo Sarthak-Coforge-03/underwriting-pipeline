@@ -53,7 +53,7 @@ class AnthropicAdapter(LlmAdapter):
             request: the prompts, the stage name and the output model.
 
         Returns:
-            LlmResult with the parsed reply, the serving model and the billed token counts.
+            LlmResult with the parsed reply, the deployment called and the billed token counts.
 
         Raises:
             LlmTimeout: the call took longer than TIMEOUT_SECONDS.
@@ -67,7 +67,9 @@ class AnthropicAdapter(LlmAdapter):
             raise InvalidAgentOutput(request.stage, "the reply had no parsed output")
         return LlmResult[OutputT](
             parsed=response.parsed_output,
-            model=response.model,
+            # The deployment we called, not response.model: Foundry bills per deployment,
+            # and the response may name only the base model (fast and standard alike).
+            model=self.model_id,
             input_tokens=response.usage.input_tokens,
             output_tokens=response.usage.output_tokens,
         )

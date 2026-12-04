@@ -1,0 +1,41 @@
+"""Read earlier steps' results from CaseState, with a clear error if a step hasn't run."""
+
+from underwriting_pipeline.models.applicant import Applicant
+from underwriting_pipeline.models.case_state import CaseState
+from underwriting_pipeline.records.models import BorrowerRecords
+
+
+def require_applicant(state: CaseState) -> Applicant:
+    """Return intake's applicant, which every later node depends on.
+
+    Args:
+        state: the case so far.
+
+    Returns:
+        The stored Applicant.
+
+    Raises:
+        ValueError: if intake hasn't stored one; the graph order prevents this.
+    """
+    if state.applicant is None:
+        raise ValueError(f"{state.case_id}: no applicant; intake must run first")
+    return state.applicant
+
+
+def require_borrower_records(state: CaseState) -> BorrowerRecords:
+    """Return the records fetch_records stored, which enrichment depends on.
+
+    Args:
+        state: the case so far.
+
+    Returns:
+        The stored BorrowerRecords.
+
+    Raises:
+        ValueError: if fetch_records hasn't stored them; the graph order prevents this.
+    """
+    if state.borrower_records is None:
+        raise ValueError(
+            f"{state.case_id}: no borrower records; fetch_records must run first"
+        )
+    return state.borrower_records

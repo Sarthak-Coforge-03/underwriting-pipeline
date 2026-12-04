@@ -15,6 +15,7 @@ from underwriting_pipeline.records.models import (
     PropertyValuation,
 )
 from underwriting_pipeline.records.services import (
+    BorrowerRecordsService,
     CreditReportService,
     EmploymentService,
     ValuationService,
@@ -79,3 +80,17 @@ def get_valuation_service() -> ValuationService:
         The same ValuationService, over get_valuation_repository(), on every call.
     """
     return ValuationService(get_valuation_repository())
+
+
+@lru_cache(maxsize=1)
+def get_borrower_records_service() -> BorrowerRecordsService:
+    """Return the process-wide service that gets all three of a borrower's records at once.
+
+    Returns:
+        The same BorrowerRecordsService, over the three services above, on every call.
+    """
+    return BorrowerRecordsService(
+        credit_report_service=get_credit_report_service(),
+        employment_service=get_employment_service(),
+        valuation_service=get_valuation_service(),
+    )

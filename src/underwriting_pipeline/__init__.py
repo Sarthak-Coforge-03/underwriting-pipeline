@@ -1,2 +1,1 @@
-def main() -> None:
-    print("Hello from underwriting-pipeline!")
+"""Mortgage insurance underwriting pipeline; the command line lives in cli.py."""
