@@ -7,7 +7,33 @@ from underwriting_pipeline.config import get_settings
 from underwriting_pipeline.llm.errors import InvalidAgentOutput
 from underwriting_pipeline.llm.factory import build_llm_adapter
 from underwriting_pipeline.llm.port import LlmAdapter
-from underwriting_pipeline.models.enrichment import Discrepancy, EnrichmentFindings
+from underwriting_pipeline.models.enrichment import (
+    DiscrepancyFinding,
+    EnrichmentFindings,
+    NewDataFinding,
+)
+
+
+def _build_discrepancy_finding(
+    field_name: str, record_value: str
+) -> DiscrepancyFinding:
+    """An income discrepancy as the LLM returns it, without an ID.
+
+    Args:
+        field_name: the field the discrepancy names, real or made up.
+        record_value: the income the reply claims the record shows.
+
+    Returns:
+        A high-severity DiscrepancyFinding affecting DTI.
+    """
+    return DiscrepancyFinding(
+        field_name=field_name,
+        report_value="120,000 per year",
+        record_value=record_value,
+        severity="high",
+        affects="dti",
+        explanation="Stated income is well above the employer-confirmed salary.",
+    )
 
 
 def _build_income_findings(field_name: str, record_value: str) -> EnrichmentFindings:
@@ -20,14 +46,7 @@ def _build_income_findings(field_name: str, record_value: str) -> EnrichmentFind
     Returns:
         EnrichmentFindings with that single discrepancy.
     """
-    discrepancy = Discrepancy(
-        field_name=field_name,
-        report_value="120,000 per year",
-        record_value=record_value,
-        severity="high",
-        affects="dti",
-        explanation="Stated income is well above the employer-confirmed salary.",
-    )
+    discrepancy = _build_discrepancy_finding(field_name, record_value)
     return EnrichmentFindings(discrepancies=[discrepancy], new_data=[])
 
 
@@ -53,6 +72,35 @@ def test_enrichment_agent_unknown_field_name_raises_invalid_agent_output() -> No
 
     with pytest.raises(InvalidAgentOutput):
         enrichment_agent(build_mi003_details(), build_b1003_records(), llm)
+
+
+def test_enrichment_agent_numbers_findings_in_reply_order() -> None:
+    """Code numbers the reply's 2 discrepancies D1, D2 and its 1 new data item N1, in order."""
+    new_data_finding = NewDataFinding(
+        source="credit_report",
+        description="Two hard inquiries in October 2026.",
+        severity="medium",
+        affects="credit_score",
+    )
+    findings = EnrichmentFindings(
+        discrepancies=[
+            _build_discrepancy_finding("stated_annual_income", "92,000 per year"),
+            _build_discrepancy_finding("stated_credit_score", "684"),
+        ],
+        new_data=[new_data_finding],
+    )
+    llm = FakeLlmAdapter(findings)
+
+    enrichment = enrichment_agent(
+        build_mi003_details(), build_b1003_records(), llm
+    ).output
+
+    discrepancy_ids = [discrepancy.item_id for discrepancy in enrichment.discrepancies]
+    new_data_ids = [new_data_item.item_id for new_data_item in enrichment.new_data]
+    assert {"discrepancy_ids": discrepancy_ids, "new_data_ids": new_data_ids} == {
+        "discrepancy_ids": ["D1", "D2"],
+        "new_data_ids": ["N1"],
+    }
 
 
 # ---------- live: calls Claude on Foundry; run with `pytest -m slow` ----------

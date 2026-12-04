@@ -1,7 +1,8 @@
 """What enrichment produces: figures copied from the records, and what the LLM found in them.
 
-VerifiedFigures is built by code; EnrichmentFindings is what the LLM returns; Enrichment
-is the agent's result, which risk scoring, recommendation and decision_check read.
+VerifiedFigures is built by code; EnrichmentFindings is what the LLM returns, without IDs;
+Enrichment is the agent's result, with each finding numbered by code (D1…, N1…), which
+risk scoring, recommendation and decision_check read.
 """
 
 from typing import Literal
@@ -37,8 +38,10 @@ class VerifiedFigures(BaseModel):
     estimated_property_value: int
 
 
-class Discrepancy(BaseModel):
-    """The report says one thing and a record says another, e.g. income 120,000 vs 92,000.
+class DiscrepancyFinding(BaseModel):
+    """A difference as the LLM reports it: the report says one thing, a record another.
+
+    Has no ID: code numbers it afterwards (see Discrepancy), so IDs are never invented.
 
     Attributes:
         field_name: the ApplicantDetails field it concerns, e.g. "stated_annual_income".
@@ -59,8 +62,23 @@ class Discrepancy(BaseModel):
     explanation: str
 
 
-class NewDataItem(BaseModel):
-    """Something in the records the report doesn't mention, e.g. two recent hard inquiries.
+class Discrepancy(DiscrepancyFinding):
+    """A checked difference, numbered by code, e.g. D1: income 120,000 vs 92,000.
+
+    Later steps cite it by item_id, e.g. a risk signal resting on "D1".
+
+    Attributes:
+        item_id: "D" plus its position in the reply, from 1, e.g. "D1".
+        (plus every DiscrepancyFinding attribute)
+    """
+
+    item_id: str
+
+
+class NewDataFinding(BaseModel):
+    """Something in the records the report doesn't mention, as the LLM reports it.
+
+    Has no ID: code numbers it afterwards (see NewDataItem), so IDs are never invented.
 
     Attributes:
         source: the record it was found in.
@@ -77,18 +95,31 @@ class NewDataItem(BaseModel):
     affects: AffectedFactor
 
 
+class NewDataItem(NewDataFinding):
+    """A record fact the report leaves out, numbered by code, e.g. N1: two recent inquiries.
+
+    Later steps cite it by item_id, e.g. a risk signal resting on "N1".
+
+    Attributes:
+        item_id: "N" plus its position in the reply, from 1, e.g. "N1".
+        (plus every NewDataFinding attribute)
+    """
+
+    item_id: str
+
+
 class EnrichmentFindings(BaseModel):
     """What the LLM returns: the differences and additions it found, nothing numeric to trust.
 
     Attributes:
-        discrepancies: report vs record differences; empty if none.
-        new_data: record facts the report leaves out; empty if none.
+        discrepancies: report vs record differences, without IDs; empty if none.
+        new_data: record facts the report leaves out, without IDs; empty if none.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    discrepancies: list[Discrepancy]
-    new_data: list[NewDataItem]
+    discrepancies: list[DiscrepancyFinding]
+    new_data: list[NewDataFinding]
 
 
 class Enrichment(BaseModel):
@@ -96,8 +127,9 @@ class Enrichment(BaseModel):
 
     Attributes:
         verified: the figures risk scoring computes ratios from.
-        discrepancies: report vs record differences, each naming a real applicant field.
-        new_data: record facts the report leaves out.
+        discrepancies: report vs record differences, each naming a real applicant field,
+            numbered D1, D2… in reply order.
+        new_data: record facts the report leaves out, numbered N1, N2… in reply order.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
