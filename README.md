@@ -80,6 +80,9 @@ docker compose --profile dev exec dev uv run ruff format
 # Prints the trace table, writes MI-003.json to CASES_DIR and MI-003.jsonl to TRACES_DIR
 docker compose --profile dev exec dev uv run underwriting-pipeline run MI-003
 
+# Run every case in SUBMISSIONS_DIR (also billed), then print a cost and latency summary
+docker compose --profile dev exec dev uv run underwriting-pipeline run-all
+
 # Open a shell inside the container
 docker compose --profile dev exec dev bash
 ```

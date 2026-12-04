@@ -5,6 +5,12 @@ import json
 from pydantic import JsonValue
 
 from underwriting_pipeline.models.attempt import AttemptRecord
+from underwriting_pipeline.report.attempt_totals import sum_attempts
+from underwriting_pipeline.report.text_table import (
+    TOTAL_LABEL,
+    format_cost,
+    format_table,
+)
 
 # Columns in display order, each header with its width in characters.
 COLUMN_WIDTH_BY_HEADER = {
@@ -17,11 +23,8 @@ COLUMN_WIDTH_BY_HEADER = {
     "INPUT": 42,
     "OUTPUT": 42,
 }
-COLUMN_SEPARATOR = "  "
 SUMMARY_MAX_CHARACTERS = 40
 TRUNCATION_MARK = "…"
-COST_DISPLAY_DECIMAL_PLACES = 4
-TOTAL_LABEL = "TOTAL"
 
 
 def format_trace_table(attempts: list[AttemptRecord]) -> str:
@@ -35,26 +38,21 @@ def format_trace_table(attempts: list[AttemptRecord]) -> str:
     Returns:
         The table as one string: a header, a rule, one row per attempt, a rule, the TOTAL row.
     """
-    header_cells = list(COLUMN_WIDTH_BY_HEADER.keys())
-    rule = "-" * len(_format_row(header_cells))
-
-    lines = [_format_row(header_cells), rule]
+    rows = []
     for attempt in attempts:
-        lines.append(_format_row(_build_attempt_cells(attempt)))
-    lines.append(rule)
-    lines.append(_format_row(_build_total_cells(attempts)))
-    return "\n".join(lines)
+        rows.append(_build_attempt_cells(attempt))
+    total_row = _build_total_cells(attempts)
+    return format_table(COLUMN_WIDTH_BY_HEADER, rows, total_row)
 
 
 def _build_attempt_cells(attempt: AttemptRecord) -> list[str]:
-    """Turn one trace record into its row's cells, in COLUMNS order.
+    """Turn one trace record into its row's cells, in COLUMN_WIDTH_BY_HEADER order.
 
     Args:
         attempt: one agent step's trace record.
 
     Returns:
-        Eight strings in COLUMN_WIDTH_BY_HEADER order: stage, duration, model,
-        tokens in/out, cost, input and output summaries.
+        Eight strings: stage, duration, model, tokens in/out, cost, input and output summaries.
     """
     return [
         attempt.stage,
@@ -62,7 +60,7 @@ def _build_attempt_cells(attempt: AttemptRecord) -> list[str]:
         attempt.model,
         str(attempt.input_tokens),
         str(attempt.output_tokens),
-        _format_cost(attempt.cost_usd),
+        format_cost(attempt.cost_usd),
         _summarize_json(attempt.agent_input),
         _summarize_json(attempt.agent_output),
     ]
@@ -77,41 +75,17 @@ def _build_total_cells(attempts: list[AttemptRecord]) -> list[str]:
     Returns:
         Eight strings in COLUMN_WIDTH_BY_HEADER order; model, input and output are empty.
     """
-    total_duration_ms = 0
-    total_input_tokens = 0
-    total_output_tokens = 0
-    total_cost_usd = 0.0
-    for attempt in attempts:
-        total_duration_ms += attempt.duration_ms
-        total_input_tokens += attempt.input_tokens
-        total_output_tokens += attempt.output_tokens
-        total_cost_usd += attempt.cost_usd
+    totals = sum_attempts(attempts)
     return [
         TOTAL_LABEL,
-        str(total_duration_ms),
+        str(totals.duration_ms),
         "",
-        str(total_input_tokens),
-        str(total_output_tokens),
-        _format_cost(total_cost_usd),
+        str(totals.input_tokens),
+        str(totals.output_tokens),
+        format_cost(totals.cost_usd),
         "",
         "",
     ]
-
-
-def _format_row(cells: list[str]) -> str:
-    """Pad each cell to its column's width and join them into one line.
-
-    Args:
-        cells: one string per column, in COLUMN_WIDTH_BY_HEADER order.
-
-    Returns:
-        The line, without trailing spaces.
-    """
-    column_widths = list(COLUMN_WIDTH_BY_HEADER.values())
-    padded_cells = []
-    for cell, column_width in zip(cells, column_widths, strict=True):
-        padded_cells.append(cell.ljust(column_width))
-    return COLUMN_SEPARATOR.join(padded_cells).rstrip()
 
 
 def _summarize_json(values: dict[str, JsonValue]) -> str:
@@ -127,15 +101,3 @@ def _summarize_json(values: dict[str, JsonValue]) -> str:
     if len(full_json) <= SUMMARY_MAX_CHARACTERS:
         return full_json
     return full_json[:SUMMARY_MAX_CHARACTERS] + TRUNCATION_MARK
-
-
-def _format_cost(cost_usd: float) -> str:
-    """Show a cost in dollars to COST_DISPLAY_DECIMAL_PLACES, e.g. 0.0456.
-
-    Args:
-        cost_usd: the cost in US dollars.
-
-    Returns:
-        The cost as a fixed-point string, without a currency sign.
-    """
-    return f"{cost_usd:.{COST_DISPLAY_DECIMAL_PLACES}f}"

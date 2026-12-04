@@ -39,7 +39,7 @@ def build_attempt_record(
         case_id=case_id,
         stage=stage,
         started_at=started_at,
-        duration_ms=_measure_duration_ms(started_at, finished_at),
+        duration_ms=measure_duration_ms(started_at, finished_at),
         agent_input=agent_input,
         agent_output=agent_result.output.model_dump(mode="json"),
         model=agent_result.model,
@@ -51,11 +51,11 @@ def build_attempt_record(
     )
 
 
-def _measure_duration_ms(started_at: datetime, finished_at: datetime) -> int:
-    """Whole milliseconds between two clock readings.
+def measure_duration_ms(started_at: datetime, finished_at: datetime) -> int:
+    """Whole milliseconds between two clock readings; used for steps and whole cases.
 
     Args:
-        started_at: the reading before the step.
+        started_at: the reading before the step or case.
         finished_at: the reading after it.
 
     Returns:
