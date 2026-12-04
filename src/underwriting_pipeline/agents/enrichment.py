@@ -3,7 +3,6 @@
 import json
 from pathlib import Path
 
-from underwriting_pipeline.agents.errors import MissingBorrowerId
 from underwriting_pipeline.checks.verified_figures import collect_verified_figures
 from underwriting_pipeline.llm.errors import InvalidAgentOutput
 from underwriting_pipeline.llm.port import LlmAdapter, LlmRequest
@@ -11,7 +10,6 @@ from underwriting_pipeline.models.agent_result import AgentResult
 from underwriting_pipeline.models.applicant import ApplicantDetails
 from underwriting_pipeline.models.enrichment import Enrichment, EnrichmentFindings
 from underwriting_pipeline.records.models import BorrowerRecords
-from underwriting_pipeline.records.services import BorrowerRecordsService
 
 STAGE = "enrichment"
 PROMPT_FILE = Path(__file__).parent / "prompts" / "enrichment.md"
@@ -21,15 +19,18 @@ JSON_INDENT = 2
 
 def enrichment_agent(
     details: ApplicantDetails,
+    records: BorrowerRecords,
     llm: LlmAdapter,
-    borrower_records_service: BorrowerRecordsService,
 ) -> AgentResult[Enrichment]:
-    """Look up the borrower's records, copy the verified figures, and list what differs.
+    """Copy the verified figures from the records, and list what differs from the report.
+
+    The records are looked up before this runs (the fetch_records step), so the agent
+    does no I/O of its own besides the LLM call.
 
     Args:
         details: the applicant fields intake extracted.
+        records: the borrower's credit report, employment record and valuation.
         llm: the adapter to call, real (Foundry) or a test fake.
-        borrower_records_service: where the three records come from.
 
     Returns:
         AgentResult whose output is the Enrichment: verified figures copied by code,
@@ -37,13 +38,9 @@ def enrichment_agent(
         token counts.
 
     Raises:
-        MissingBorrowerId: if details has no borrower_id.
-        RecordNotFound: if any of the borrower's records is missing.
         InvalidAgentOutput: if a discrepancy names a field the applicant doesn't have.
         LlmTimeout, LlmUnavailable, LlmRequestRejected: passed through from the adapter.
     """
-    borrower_id = _get_borrower_id(details)
-    records = borrower_records_service.get_borrower_records(borrower_id)
     verified = collect_verified_figures(records)
     request = _build_request(details, records)
     llm_result = llm.generate_structured(request)
@@ -60,23 +57,6 @@ def enrichment_agent(
         input_tokens=llm_result.input_tokens,
         output_tokens=llm_result.output_tokens,
     )
-
-
-def _get_borrower_id(details: ApplicantDetails) -> str:
-    """Return the borrower ID the records are filed under.
-
-    Args:
-        details: the applicant fields intake extracted.
-
-    Returns:
-        The ID, e.g. "B-1003".
-
-    Raises:
-        MissingBorrowerId: if intake found no borrower_id.
-    """
-    if details.borrower_id is None:
-        raise MissingBorrowerId(STAGE)
-    return details.borrower_id.value
 
 
 def _build_request(
