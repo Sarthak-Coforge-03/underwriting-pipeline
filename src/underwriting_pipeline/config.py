@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import DirectoryPath, SecretStr, field_validator
+from pydantic import DirectoryPath, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from underwriting_pipeline.llm.pricing import UnknownModelPrice, get_model_price
@@ -20,6 +20,7 @@ DEFAULT_SUBMISSIONS_DIR = Path("data/submissions")
 DEFAULT_LLM_PROVIDER: LlmProvider = "anthropic_foundry"
 # Fast mode on Foundry is its own deployment, billed at $8 / $40 per 1M tokens.
 DEFAULT_LLM_MODEL = "claude-opus-5-5-fast"
+DEFAULT_LANGSMITH_PROJECT = "mi-underwriting"
 
 
 class Settings(BaseSettings):
@@ -39,6 +40,9 @@ class Settings(BaseSettings):
         anthropic_foundry_base_url: the Foundry endpoint, e.g.
             "https://<resource>.services.ai.azure.com/anthropic"; None until configured.
         anthropic_foundry_api_key: the Foundry API key; SecretStr so it never prints.
+        langsmith_tracing: whether graph runs are sent to LangSmith; off by default.
+        langsmith_api_key: the LangSmith API key; required when tracing is on.
+        langsmith_project: the LangSmith project runs go to, e.g. "mi-underwriting".
     """
 
     model_config = SettingsConfigDict(
@@ -60,6 +64,24 @@ class Settings(BaseSettings):
     llm_model: str = DEFAULT_LLM_MODEL
     anthropic_foundry_base_url: str | None = None
     anthropic_foundry_api_key: SecretStr | None = None
+    langsmith_tracing: bool = False
+    langsmith_api_key: SecretStr | None = None
+    langsmith_project: str = DEFAULT_LANGSMITH_PROJECT
+
+    @model_validator(mode="after")
+    def _require_langsmith_key_when_tracing(self) -> "Settings":
+        """Refuse LangSmith tracing without a key, so a run never fails halfway to send.
+
+        Returns:
+            These settings, unchanged.
+
+        Raises:
+            ValueError: if langsmith_tracing is on and langsmith_api_key is unset;
+                pydantic reports it as a ValidationError.
+        """
+        if self.langsmith_tracing and self.langsmith_api_key is None:
+            raise ValueError("LANGSMITH_TRACING is on but LANGSMITH_API_KEY is not set")
+        return self
 
     @field_validator("llm_model")
     @classmethod

@@ -29,9 +29,12 @@ cp .env.example .env   # then edit .env; it's git-ignored, never commit it
 | `VALUATIONS_DIR` | `data/mock/valuations` | Property valuations, one `<borrower_id>.json` each |
 | `SUBMISSIONS_DIR` | `data/submissions` | Underwriter reports, one `<case_id>.txt` each |
 | `LLM_PROVIDER` | `anthropic_foundry` | Which LLM client to build (only `anthropic_foundry` for now) |
-| `LLM_MODEL` | `claude-opus-5-5-fast` | Foundry deployment name |
+| `LLM_MODEL` | `claude-opus-5-5-fast` | Foundry deployment name; must have a price in `llm/pricing.py`, or startup fails |
 | `ANTHROPIC_FOUNDRY_BASE_URL` | none | Foundry endpoint, `https://<resource>.services.ai.azure.com/anthropic` |
 | `ANTHROPIC_FOUNDRY_API_KEY` | none | Foundry API key |
+| `LANGSMITH_TRACING` | `false` | Send each case's graph run to LangSmith; needs `LANGSMITH_API_KEY` |
+| `LANGSMITH_API_KEY` | none | LangSmith API key |
+| `LANGSMITH_PROJECT` | `mi-underwriting` | LangSmith project the runs go to |
 
 A folder that doesn't exist stops the app at startup with an error naming the variable.
 

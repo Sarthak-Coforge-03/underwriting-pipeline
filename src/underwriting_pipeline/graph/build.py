@@ -16,6 +16,7 @@ from underwriting_pipeline.graph.nodes.finalize import finalize_node
 from underwriting_pipeline.graph.nodes.intake import intake_node
 from underwriting_pipeline.models.case_state import CaseState, start_case
 from underwriting_pipeline.submissions.models import Submission
+from underwriting_pipeline.telemetry.langsmith import build_run_config
 
 
 def build_graph() -> CompiledStateGraph:
@@ -53,5 +54,9 @@ def run_case(submission: Submission, context: PipelineContext) -> CaseState:
     initial_state = start_case(submission, started_at=context.get_current_time())
     graph = build_graph()
     # invoke returns the final state as a plain dict, so it's validated back into CaseState.
-    final_values = graph.invoke(initial_state, context=context)
+    final_values = graph.invoke(
+        initial_state,
+        context=context,
+        config=build_run_config(submission.case_id),
+    )
     return CaseState.model_validate(final_values)

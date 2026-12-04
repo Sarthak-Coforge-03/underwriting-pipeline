@@ -159,7 +159,7 @@ Plain-code nodes:
    - `outcome`, `error`
 
    The CLI prints a trace table (with input and output summaries) and writes the full records to `traces/<case_id>.jsonl`.
-2. **LangSmith.** LangGraph runs are traced automatically, and Claude calls through `wrap_anthropic`. Each run is tagged with `case_id`. Turned off in CI.
+2. **LangSmith.** LangGraph traces each graph run itself, node by node with inputs and outputs, so each agent node's `AttemptRecord` (tokens, cost) shows there too. No `wrap_anthropic`: it doesn't patch `messages.parse`, which the adapter uses (checked in langsmith 0.16.6). Switched on from `Settings` (`LANGSMITH_TRACING`, `LANGSMITH_API_KEY`, `LANGSMITH_PROJECT`) through `langsmith.tracing_context`, off by default and in CI. Each run is named and tagged with its `case_id`.
 3. **OpenTelemetry.** Spans and logs go to `traces/otel.jsonl` through a file exporter. Once a tracer provider is registered, the Anthropic SDK adds its own `anthropic.messages.create` span to each call, with the model, effort, stop reason and output tokens. It doesn't record input tokens (checked in SDK 2.14.0), so each attempt span sets `gen_ai.usage.input_tokens` and the cost itself.
 
 Cost per step = `input_tokens` × $8 / 1M + `output_tokens` × $40 / 1M: the fast-mode rate for the `claude-opus-5-5-fast` Foundry deployment, twice standard Opus 5.5 ($4 / $20). Opus 5.5 always reasons internally, and those tokens are billed as output, so output counts will look high.
@@ -228,12 +228,12 @@ underwriting-pipeline/                  # this repo
 │   │   └── providers.py                # @lru_cache(maxsize=1) getters
 │   ├── llm/                            # adapter pattern; agents see only the port
 │   │   ├── port.py  errors.py          # LlmAdapter, LlmRequest, LlmResult; neutral errors (retryable or not)
-│   │   ├── anthropic_adapter.py        # the only module importing `anthropic`; wrap_anthropic (M2)
+│   │   ├── anthropic_adapter.py        # the only module importing `anthropic`
 │   │   ├── factory.py                  # build_llm_adapter(settings): LLM_PROVIDER → builder (not cached)
 │   │   └── fault_injection.py          # FaultInjectingAdapter (M5)
 │   ├── agents/                         # intake_agent, enrichment_agent, risk_scoring_agent, recommendation_agent
 │   ├── graph/                          # build.py, guarded.py, checks.py, nodes.py
-│   ├── telemetry/otel.py               # tracer and logger providers, file exporter
+│   ├── telemetry/                      # otel.py (span file exporter), attempt_record.py, langsmith.py
 │   └── report/                         # trace table, cost and latency summary
 ├── data/mock/                          # credit_reports/ employment/ valuations/, one <borrower_id>.json each
 ├── data/submissions/                   # MI-001.txt MI-002.txt MI-003.txt
@@ -248,7 +248,7 @@ Commands (planned):
 - `uv run underwriting-pipeline run-all`: every case in `data/submissions/`, then the cost and latency summary.
 - `FAULT=risk_scoring:timeout:always@MI-003 uv run underwriting-pipeline run MI-003`: the failure demo.
 
-Settings live in `.env`, which is never committed; `.env.example` lists every variable with its default. LLM keys (in place): `LLM_PROVIDER`, `LLM_MODEL`, `ANTHROPIC_FOUNDRY_BASE_URL`, `ANTHROPIC_FOUNDRY_API_KEY`. Keys to add as their features land: `LANGSMITH_TRACING`, `LANGSMITH_API_KEY`, `LANGSMITH_PROJECT=mi-underwriting`.
+Settings live in `.env`, which is never committed; `.env.example` lists every variable with its default. LLM keys: `LLM_PROVIDER`, `LLM_MODEL`, `ANTHROPIC_FOUNDRY_BASE_URL`, `ANTHROPIC_FOUNDRY_API_KEY`. LangSmith keys: `LANGSMITH_TRACING` (default false), `LANGSMITH_API_KEY`, `LANGSMITH_PROJECT` (default `mi-underwriting`).
 
 ---
 
@@ -275,5 +275,4 @@ RabbitMQ, Docker, the FastAPI ingest service, Grafana, the "fail once, then reco
 
 ## 14. Open questions
 
-- **LangSmith:** does `wrap_anthropic` trace `messages.parse` on an `AnthropicFoundry` client? Check at M2. If not, use `messages.create` with `output_config.format` and validate with Pydantic ourselves.
 - **Sample reports:** vary the layout of the 3 reports (one tidy, one terse, one rambling) to test intake properly?
