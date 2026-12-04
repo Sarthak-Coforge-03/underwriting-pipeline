@@ -2,8 +2,8 @@
 
 from datetime import date
 
-from underwriting_pipeline.models.enrichment import BorrowerRecords, VerifiedFigures
-from underwriting_pipeline.records.models import CreditReport
+from underwriting_pipeline.models.enrichment import VerifiedFigures
+from underwriting_pipeline.records.models import BorrowerRecords, CreditReport
 
 MONTHS_PER_YEAR = 12
 

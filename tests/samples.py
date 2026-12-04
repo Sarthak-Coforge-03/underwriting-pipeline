@@ -5,8 +5,8 @@ Mirrors data/submissions/MI-003.txt and data/mock/*/B-1003.json, so tests never 
 
 from datetime import date
 
+from underwriting_pipeline.data_access.repositories.in_memory import InMemoryRepository
 from underwriting_pipeline.models.applicant import ApplicantDetails, IntakeExtraction
-from underwriting_pipeline.models.enrichment import BorrowerRecords
 from underwriting_pipeline.models.evidence import (
     DownPaymentSourceEvidence,
     DurationEvidence,
@@ -17,12 +17,19 @@ from underwriting_pipeline.models.evidence import (
     TextEvidence,
 )
 from underwriting_pipeline.records.models import (
+    BorrowerRecords,
     CreditAccount,
     CreditReport,
     Employer,
     EmploymentRecord,
     HardInquiry,
     PropertyValuation,
+)
+from underwriting_pipeline.records.services import (
+    BorrowerRecordsService,
+    CreditReportService,
+    EmploymentService,
+    ValuationService,
 )
 
 REPORT_TEXT_MI003 = """Hi team,
@@ -181,4 +188,27 @@ def build_b1003_records() -> BorrowerRecords:
         credit_report=credit_report,
         employment_record=employment_record,
         property_valuation=property_valuation,
+    )
+
+
+def build_b1003_records_service() -> BorrowerRecordsService:
+    """A BorrowerRecordsService over in-memory repositories holding only B-1003's records.
+
+    Returns:
+        A service whose get_borrower_records("B-1003") returns build_b1003_records().
+    """
+    records = build_b1003_records()
+    credit_report_repository = InMemoryRepository(
+        CreditReport, {"B-1003": records.credit_report}
+    )
+    employment_repository = InMemoryRepository(
+        EmploymentRecord, {"B-1003": records.employment_record}
+    )
+    valuation_repository = InMemoryRepository(
+        PropertyValuation, {"B-1003": records.property_valuation}
+    )
+    return BorrowerRecordsService(
+        credit_report_service=CreditReportService(credit_report_repository),
+        employment_service=EmploymentService(employment_repository),
+        valuation_service=ValuationService(valuation_repository),
     )
