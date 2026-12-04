@@ -7,6 +7,7 @@ from underwriting_pipeline.agents.errors import MissingBorrowerId
 from underwriting_pipeline.checks.verified_figures import collect_verified_figures
 from underwriting_pipeline.llm.errors import InvalidAgentOutput
 from underwriting_pipeline.llm.port import LlmAdapter, LlmRequest
+from underwriting_pipeline.models.agent_result import AgentResult
 from underwriting_pipeline.models.applicant import ApplicantDetails
 from underwriting_pipeline.models.enrichment import Enrichment, EnrichmentFindings
 from underwriting_pipeline.records.models import BorrowerRecords
@@ -22,7 +23,7 @@ def enrichment_agent(
     details: ApplicantDetails,
     llm: LlmAdapter,
     borrower_records_service: BorrowerRecordsService,
-) -> Enrichment:
+) -> AgentResult[Enrichment]:
     """Look up the borrower's records, copy the verified figures, and list what differs.
 
     Args:
@@ -31,8 +32,9 @@ def enrichment_agent(
         borrower_records_service: where the three records come from.
 
     Returns:
-        Enrichment: verified figures copied by code, plus the LLM's checked
-        discrepancies and new data.
+        AgentResult whose output is the Enrichment: verified figures copied by code,
+        plus the LLM's checked discrepancies and new data; plus the call's model and
+        token counts.
 
     Raises:
         MissingBorrowerId: if details has no borrower_id.
@@ -44,12 +46,19 @@ def enrichment_agent(
     records = borrower_records_service.get_borrower_records(borrower_id)
     verified = collect_verified_figures(records)
     request = _build_request(details, records)
-    findings = llm.generate_structured(request).parsed
+    llm_result = llm.generate_structured(request)
+    findings = llm_result.parsed
     _raise_if_unknown_fields(findings)
-    return Enrichment(
+    enrichment = Enrichment(
         verified=verified,
         discrepancies=findings.discrepancies,
         new_data=findings.new_data,
+    )
+    return AgentResult[Enrichment](
+        output=enrichment,
+        model=llm_result.model,
+        input_tokens=llm_result.input_tokens,
+        output_tokens=llm_result.output_tokens,
     )
 
 

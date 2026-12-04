@@ -24,9 +24,23 @@ def test_intake_agent_missing_fields_computed_by_code_lists_required_only() -> N
     )
     llm = FakeLlmAdapter(build_mi003_extraction(details))
 
-    applicant = intake_agent(REPORT_TEXT_MI003, llm)
+    applicant = intake_agent(REPORT_TEXT_MI003, llm).output
 
     assert applicant.flags.missing_required_fields == ["property_type"]
+
+
+def test_intake_agent_returns_the_llm_calls_model_and_tokens() -> None:
+    """A call reporting 1,200 input and 900 output tokens is passed on in the AgentResult."""
+    extraction = build_mi003_extraction(build_mi003_details())
+    llm = FakeLlmAdapter(extraction, input_tokens=1200, output_tokens=900)
+
+    agent_result = intake_agent(REPORT_TEXT_MI003, llm)
+
+    assert {
+        "model": agent_result.model,
+        "input_tokens": agent_result.input_tokens,
+        "output_tokens": agent_result.output_tokens,
+    } == {"model": "fake-model", "input_tokens": 1200, "output_tokens": 900}
 
 
 def test_intake_agent_unbacked_quote_raises_invalid_agent_output() -> None:
@@ -55,7 +69,7 @@ def test_intake_agent_live_mi003_extracts_id_income_conflict_and_pending(
     live_llm: LlmAdapter,
 ) -> None:
     """Claude reads MI-003: B-1003, income 120,000, the job-change conflict and the pending gift letter."""
-    applicant = intake_agent(REPORT_TEXT_MI003, live_llm)
+    applicant = intake_agent(REPORT_TEXT_MI003, live_llm).output
 
     assert {
         "borrower_id": applicant.details.borrower_id.value,
@@ -79,6 +93,6 @@ def test_intake_agent_live_real_report_passes_evidence_check(
     repository = TextFileSubmissionRepository(DEFAULT_SUBMISSIONS_DIR)
     submission = repository.get(case_id)
 
-    applicant = intake_agent(submission.report_text, live_llm)
+    applicant = intake_agent(submission.report_text, live_llm).output
 
     assert applicant.details.borrower_id is not None

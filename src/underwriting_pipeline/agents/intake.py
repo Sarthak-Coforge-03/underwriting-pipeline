@@ -6,6 +6,7 @@ from underwriting_pipeline.checks.evidence import find_evidence_problems
 from underwriting_pipeline.checks.missing_fields import find_missing_required_fields
 from underwriting_pipeline.llm.errors import InvalidAgentOutput
 from underwriting_pipeline.llm.port import LlmAdapter, LlmRequest
+from underwriting_pipeline.models.agent_result import AgentResult
 from underwriting_pipeline.models.applicant import (
     Applicant,
     ApplicantDetails,
@@ -19,7 +20,7 @@ PROMPT_FILE = Path(__file__).parent / "prompts" / "intake.md"
 SYSTEM_PROMPT = PROMPT_FILE.read_text(encoding="utf-8")
 
 
-def intake_agent(report_text: str, llm: LlmAdapter) -> Applicant:
+def intake_agent(report_text: str, llm: LlmAdapter) -> AgentResult[Applicant]:
     """Extract the applicant's fields from the report and verify each against it.
 
     Args:
@@ -27,18 +28,24 @@ def intake_agent(report_text: str, llm: LlmAdapter) -> Applicant:
         llm: the adapter to call, real (Foundry) or a test fake.
 
     Returns:
-        The Applicant: every non-null field backed by a verbatim quote, and flags with the
-        missing required fields (computed here), conflicts and pending documents.
+        AgentResult whose output is the Applicant: every non-null field backed by a
+        verbatim quote, and flags with the missing required fields (computed here),
+        conflicts and pending documents; plus the call's model and token counts.
 
     Raises:
         InvalidAgentOutput: if any value isn't backed by the report, or the reply is unusable.
         LlmTimeout, LlmUnavailable, LlmRequestRejected: passed through from the adapter.
     """
     request = _build_request(report_text)
-    result = llm.generate_structured(request)
-    extraction = result.parsed
+    llm_result = llm.generate_structured(request)
+    extraction = llm_result.parsed
     _raise_if_unbacked(extraction.details, report_text)
-    return _build_applicant(extraction)
+    return AgentResult[Applicant](
+        output=_build_applicant(extraction),
+        model=llm_result.model,
+        input_tokens=llm_result.input_tokens,
+        output_tokens=llm_result.output_tokens,
+    )
 
 
 def _build_request(report_text: str) -> LlmRequest[IntakeExtraction]:

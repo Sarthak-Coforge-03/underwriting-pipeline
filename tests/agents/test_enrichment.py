@@ -41,7 +41,7 @@ def test_enrichment_agent_verified_income_comes_from_record_not_llm() -> None:
 
     enrichment = enrichment_agent(
         build_mi003_details(), llm, build_b1003_records_service()
-    )
+    ).output
 
     assert enrichment.verified.annual_income == 92000
 
@@ -71,7 +71,7 @@ def test_enrichment_agent_live_mi003_finds_income_gap_and_inquiries(
     """Claude compares MI-003 with B-1003's records: income 120k vs 92k, and the unmentioned inquiries."""
     enrichment = enrichment_agent(
         build_mi003_details(), live_llm, build_b1003_records_service()
-    )
+    ).output
 
     discrepancy_fields = [item.field_name for item in enrichment.discrepancies]
     new_data_sources = [item.source for item in enrichment.new_data]
