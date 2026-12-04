@@ -1,7 +1,7 @@
 # Mortgage insurance underwriting pipeline: plan
 
 Official plan for this repo. Status on 2 Dec 2026: design agreed, no pipeline code yet.
-Diagrams and the full decisions log live in `../pipeline-design.html` (v0.5); this file is the in-repo source of truth.
+Diagrams and the full decisions log live in `../pipeline-design.html` (v0.7); this file is the in-repo source of truth.
 Rubric tracking and the deliverable checklist are in `plan.local.md`.
 
 ---
@@ -75,9 +75,9 @@ Why:
 
 | Agent | Reads | Writes |
 |---|---|---|
-| `intake_agent` | `report_text` | `applicant`: fields with evidence quotes, plus `flags` (missing, conflicts, pending) |
-| `enrichment_agent` | `applicant` + JSON records | `enrichment`: `verified`, `discrepancies`, `new_data` |
-| `risk_scoring_agent` | `applicant`, `enrichment` | `risk`: metrics, zones, score, tier, factors |
+| `intake_agent` | `report_text` | `applicant`: fields with evidence quotes, plus `flags` (missing, conflicts, pending; numbered F1, F2…) |
+| `enrichment_agent` | `applicant` + JSON records | `enrichment`: `verified`, `discrepancies` (numbered D1…), `new_data` (numbered N1…) |
+| `risk_scoring_agent` | `applicant`, `enrichment` | `risk`: metrics, zones, signals with citations, points, score, tier |
 | `recommendation_agent` | `applicant`, `enrichment`, `risk` | `decision`: outcome, reasons, premium tier, `decided_by` |
 | `decision_check` (code) | `decision`, `risk`, `enrichment`, `applicant.flags` | may override `decision` to refer |
 | `escalate` (code) | `failed_stage`, `attempts` | `status = escalated`, `decision` = refer |
@@ -113,9 +113,9 @@ Saved once at the end as `cases/<case_id>.json`. There's no checkpointer, becaus
 
 | Agent | Purpose | Code before the call | Claude's job | Code checks after |
 |---|---|---|---|---|
-| `intake_agent` | Turn the free-text report into a structured applicant record | Build the prompt from the report and the expected fields | Extract each field with its quote; list missing fields, internal conflicts and pending documents | Schema + evidence check |
-| `enrichment_agent` | Compare the report with third-party records | Look up credit, employment and valuation records by `borrower_id`; copy verified figures | List **discrepancies** (report says X, record says Y) and **new data** (in the records, not the report), each with a severity and the metric it affects | Schema; each item names a real field; verified numbers never come from the LLM |
-| `risk_scoring_agent` | Turn verified facts into a score the decision can rely on | Compute DTI = (housing payment + verified monthly debts) ÷ verified monthly income, and LTV = loan ÷ lower of price and estimated value; place each in its zone | Score 0–100, tier, top factors with reasons, and the DTI and LTV it used | Schema + ratio check (the LLM's DTI and LTV within 0.5 points of the code's) |
+| `intake_agent` | Turn the free-text report into a structured applicant record | Build the prompt from the report and the expected fields | Extract each field with its quote; list missing fields, internal conflicts and pending documents | Schema + evidence check; code numbers the flags (F1, F2…) |
+| `enrichment_agent` | Compare the report with third-party records | Look up credit, employment and valuation records by `borrower_id`; copy verified figures | List **discrepancies** (report says X, record says Y) and **new data** (in the records, not the report), each with a severity and the metric it affects | Schema; each item names a real field; verified numbers never come from the LLM; code numbers the items (D1…, N1…) |
+| `risk_scoring_agent` | Turn verified facts into a risk score and tier the decision can rely on | Compute DTI = (housing payment + verified monthly debts) ÷ verified monthly income, and LTV = loan ÷ lower of price and estimated value; place credit score, DTI, LTV and bankruptcy each in its zone | Pick **risk signals** from a fixed list for the open items (flags, discrepancies, new data), each citing the item IDs it rests on, with a one-line reason. No numbers | Schema + citation check; then the scorecard adds the points and sets the score and tier (below) |
 | `recommendation_agent` | Propose the outcome | Prompt with the rules, risk result, open discrepancies and flags | Approve, decline or refer, with specific reasons and a premium tier for approvals | Schema |
 
 Plain-code nodes:
@@ -132,6 +132,33 @@ Plain-code nodes:
 | Loan-to-value (LTV) | up to 95% | 95–97% | above 97% |
 | Bankruptcy or foreclosure | none in 7 years | 4–7 years ago | within 4 years |
 | Discrepancies and new data | none high-severity | any high-severity unresolved | n/a |
+
+### Risk score: Claude labels, code scores
+
+Code owns every number; Claude only picks risk signals. A 0–100 score from the LLM wouldn't be calibrated or reproducible, and it meant checking the LLM's arithmetic against ours. Judging what an open item implies (two credit inquiries in October may mean new debt that isn't on the credit report yet) is the reasoning step R2 asks for. The points are starting values, to be tuned at M3 against the 3 cases.
+
+- **Zone points:** credit score, DTI, LTV and bankruptcy each score 0 in the approve zone, 20 in the refer zone and 40 in the decline zone.
+- **Signal points:** Claude picks only from this list. Each signal type counts once, however many items it cites.
+
+| Signal | Meaning | Points |
+|---|---|---|
+| `income_overstated` | Stated income is above the verified income | 15 |
+| `undisclosed_public_record` | A bankruptcy, foreclosure or other public record the report doesn't mention | 15 |
+| `undisclosed_debt` | Verified monthly debts are above the stated ones | 10 |
+| `tenure_misstated` | Time at the current employer doesn't match the employment record | 10 |
+| `recent_job_change` | The current job started less than 12 months ago | 10 |
+| `possible_new_debt` | Recent credit inquiries or new accounts that may add payments not yet on the credit report | 10 |
+| `late_payments` | Late payments in the credit history | 10 |
+| `credit_score_mismatch` | The stated credit score differs from the bureau's | 5 |
+| `pending_document` | A document the decision depends on hasn't arrived | 5 |
+
+- **Score** = zone points + signal points, capped at 100. **Tier:** low below 20, moderate 20–49, high 50 and up.
+- **Citation check:** every signal cites at least one item, and every cited ID (F…, D…, N…) exists. Anything else is invalid output and is retried.
+- **Expected with the mock data:**
+  - MI-001: 0 from zones; low.
+  - MI-002: all four factors in the decline zone (160, capped at 100); high, whatever signals Claude picks.
+  - MI-003: 40 from zones (credit 684 and DTI 47.0% in the refer zone), plus signals such as `income_overstated` and `recent_job_change`; high once signals add 10 or more.
+- **What the score drives:** the tier goes into the recommendation prompt and sets the premium tier. The outcome still rests on the zones and open high-severity items through `decision_check`, so the score never overrides them.
 
 ---
 
@@ -169,7 +196,7 @@ Cost per step = `input_tokens` × $8 / 1M + `output_tokens` × $40 / 1M: the fas
 ## 9. Failure handling (R7)
 
 - **`guarded()` wraps every agent node.** It allows 3 attempts, waiting 1s and then 2s between them.
-  - **Retried:** timeouts, connection errors, rate limits (429), server errors (5xx), and invalid output (schema, evidence or ratio check).
+  - **Retried:** timeouts, connection errors, rate limits (429), server errors (5xx), and invalid output (schema, evidence or citation check).
   - **Not retried:** bad requests, auth errors and `RecordNotFound` escalate on the first failure.
   - **It never raises.** It returns either the agent's result or `status = escalated`. The router then sends the graph to `escalate`, which skips the remaining agents and ends as REFER with a reason.
 - **Demo:** `FAULT=risk_scoring:timeout:always@MI-003`. A `FaultInjectingAdapter` wraps the real adapter (it implements the same `LlmAdapter` port) and raises a simulated `LlmTimeout` on every risk-scoring call for MI-003.
@@ -189,11 +216,12 @@ Test style follows `CLAUDE.local.md` and `.claude/skills/aaa-unit-testing`:
 |---|---|---|
 | `intake_agent` | MI-003 report text | `borrower_id` B-1003 and income 120,000 extracted; conflict flagged; gift letter pending; evidence check passes |
 | `enrichment_agent` | MI-003 applicant + in-memory records | verified salary 92,000 (copied by code); income discrepancy listed; previous employer in new data |
-| `risk_scoring_agent` | MI-001 and MI-002 applicant + enrichment | MI-001 low tier, MI-002 high tier; ratio check passes |
+| scorecard | constructed zones and signals (no Claude call) | points per zone and signal; a repeated signal counts once; capped at 100; tier boundaries |
+| `risk_scoring_agent` | MI-001 and MI-003 applicant + enrichment | MI-001 low tier; MI-003's signals include `income_overstated`, citing the income discrepancy; citation check passes |
 | `recommendation_agent` | MI-001, 002, 003 with their risk results | approve, decline, refer |
 | pipeline | 3 report texts | end-to-end outcomes; one trace record per attempt |
 | failure path | MI-003 with the timeout fault | no exception; escalated; REFER by code; 3 attempts; recommendation not run |
-| checks and repositories | constructed values | evidence, ratio and contradiction checks; same cached instance; `RecordNotFound` |
+| checks and repositories | constructed values | evidence, citation and contradiction checks; same cached instance; `RecordNotFound` |
 
 **Live vs. fast tests (decided, replaces D19).**
 - **Two forms per agent test:** a fast one with `FakeLlmAdapter` (`tests/fakes.py`), and a live one marked `slow` that calls Claude on Foundry.
@@ -231,6 +259,7 @@ underwriting-pipeline/                  # this repo
 │   │   ├── anthropic_adapter.py        # the only module importing `anthropic`
 │   │   ├── factory.py                  # build_llm_adapter(settings): LLM_PROVIDER → builder (not cached)
 │   │   └── fault_injection.py          # FaultInjectingAdapter (M5)
+│   ├── rules/                          # lab rules as pure functions: zones.py (zone per factor), scorecard.py (points, score, tier)
 │   ├── agents/                         # intake_agent, enrichment_agent, risk_scoring_agent, recommendation_agent
 │   ├── graph/                          # build.py, guarded.py, checks.py, nodes.py
 │   ├── telemetry/                      # otel.py (span file exporter), attempt_record.py, langsmith.py
@@ -259,7 +288,7 @@ Each milestone ends green and in commit-sized steps.
 | # | Milestone | Done when | Lab step |
 |---|---|---|---|
 | M0 | Dependencies (`anthropic`, `langgraph`, `langsmith`, `pydantic`, `opentelemetry-sdk`), models, mock JSON, 3 reports, repositories | Repository tests pass; the cached getter returns the same instance | R1 (commit this plan first) |
-| M1 | The four agents as plain functions | Each agent's unit test passes on its own; intake's evidence check passes on all 3 reports | R2 |
+| M1 | The four agents as plain functions; the scorecard (`rules/`, tests first) before risk scoring | Each agent's unit test passes on its own; intake's evidence check passes on all 3 reports; scorecard tests pass | R2 |
 | M2 | Graph: intake → enrichment, trace records + LangSmith | The handoff is visible in the trace table and in LangSmith | R3, R4 |
 | M3 | Add risk scoring, then recommendation, `decision_check`, `finalize`, one at a time | MI-001, 002 and 003 give approve, decline and refer; the trace shows each handoff | R3, R5 |
 | M4 | OpenTelemetry to a file | One span tree per case, with token attributes | R4 |

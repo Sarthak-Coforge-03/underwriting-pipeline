@@ -8,13 +8,24 @@ from underwriting_pipeline.llm.errors import InvalidAgentOutput
 from underwriting_pipeline.llm.port import LlmAdapter, LlmRequest
 from underwriting_pipeline.models.agent_result import AgentResult
 from underwriting_pipeline.models.applicant import ApplicantDetails
-from underwriting_pipeline.models.enrichment import Enrichment, EnrichmentFindings
+from underwriting_pipeline.models.enrichment import (
+    Discrepancy,
+    DiscrepancyFinding,
+    Enrichment,
+    EnrichmentFindings,
+    NewDataFinding,
+    NewDataItem,
+)
 from underwriting_pipeline.records.models import BorrowerRecords
 
 STAGE = "enrichment"
 PROMPT_FILE = Path(__file__).parent / "prompts" / "enrichment.md"
 SYSTEM_PROMPT = PROMPT_FILE.read_text(encoding="utf-8")
 JSON_INDENT = 2
+# IDs later steps cite: discrepancies D1, D2…, new data N1, N2…, in reply order.
+DISCREPANCY_ID_PREFIX = "D"
+NEW_DATA_ID_PREFIX = "N"
+FIRST_ITEM_NUMBER = 1
 
 
 def enrichment_agent(
@@ -34,8 +45,8 @@ def enrichment_agent(
 
     Returns:
         AgentResult whose output is the Enrichment: verified figures copied by code,
-        plus the LLM's checked discrepancies and new data; plus the call's model and
-        token counts.
+        plus the LLM's checked discrepancies (numbered D1…) and new data (N1…) in reply
+        order; plus the call's model and token counts.
 
     Raises:
         InvalidAgentOutput: if a discrepancy names a field the applicant doesn't have.
@@ -46,10 +57,11 @@ def enrichment_agent(
     llm_result = llm.generate_structured(request)
     findings = llm_result.parsed
     _raise_if_unknown_fields(findings)
+    # Numbered only after the check, so a rejected reply never gets IDs.
     enrichment = Enrichment(
         verified=verified,
-        discrepancies=findings.discrepancies,
-        new_data=findings.new_data,
+        discrepancies=_number_discrepancies(findings.discrepancies),
+        new_data=_number_new_data(findings.new_data),
     )
     return AgentResult[Enrichment](
         output=enrichment,
@@ -122,3 +134,57 @@ def _raise_if_unknown_fields(findings: EnrichmentFindings) -> None:
         raise InvalidAgentOutput(
             STAGE, "unknown discrepancy fields: " + ", ".join(unknown_field_names)
         )
+
+
+def _number_discrepancies(
+    discrepancy_findings: list[DiscrepancyFinding],
+) -> list[Discrepancy]:
+    """Give each discrepancy an ID by its position in the reply: D1, D2…
+
+    Code assigns IDs so later steps can cite them, and every cited ID can be checked.
+
+    Args:
+        discrepancy_findings: the LLM's discrepancies, already checked, in reply order.
+
+    Returns:
+        The same discrepancies, in the same order, each with its item_id.
+    """
+    discrepancies = []
+    for item_number, finding in enumerate(
+        discrepancy_findings, start=FIRST_ITEM_NUMBER
+    ):
+        discrepancies.append(
+            Discrepancy(
+                item_id=f"{DISCREPANCY_ID_PREFIX}{item_number}",
+                field_name=finding.field_name,
+                report_value=finding.report_value,
+                record_value=finding.record_value,
+                severity=finding.severity,
+                affects=finding.affects,
+                explanation=finding.explanation,
+            )
+        )
+    return discrepancies
+
+
+def _number_new_data(new_data_findings: list[NewDataFinding]) -> list[NewDataItem]:
+    """Give each new data item an ID by its position in the reply: N1, N2…
+
+    Args:
+        new_data_findings: the LLM's new data items, in reply order.
+
+    Returns:
+        The same items, in the same order, each with its item_id.
+    """
+    new_data_items = []
+    for item_number, finding in enumerate(new_data_findings, start=FIRST_ITEM_NUMBER):
+        new_data_items.append(
+            NewDataItem(
+                item_id=f"{NEW_DATA_ID_PREFIX}{item_number}",
+                source=finding.source,
+                description=finding.description,
+                severity=finding.severity,
+                affects=finding.affects,
+            )
+        )
+    return new_data_items

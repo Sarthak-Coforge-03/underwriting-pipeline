@@ -26,7 +26,31 @@ def test_intake_agent_missing_fields_computed_by_code_lists_required_only() -> N
 
     applicant = intake_agent(REPORT_TEXT_MI003, llm).output
 
-    assert applicant.flags.missing_required_fields == ["property_type"]
+    missing_field_names = [
+        flag.description for flag in applicant.flags.missing_required_fields
+    ]
+    assert missing_field_names == ["property_type"]
+
+
+def test_intake_agent_numbers_flags_across_categories_in_fixed_order() -> None:
+    """Missing property_type, the tenure conflict and the gift letter become F1, F2, F3."""
+    details = build_mi003_details().model_copy(update={"property_type": None})
+    llm = FakeLlmAdapter(build_mi003_extraction(details))
+
+    flags = intake_agent(REPORT_TEXT_MI003, llm).output.flags
+
+    missing_field_ids = [flag.item_id for flag in flags.missing_required_fields]
+    conflict_ids = [flag.item_id for flag in flags.conflicts]
+    pending_document_ids = [flag.item_id for flag in flags.pending_documents]
+    assert {
+        "missing_required_fields": missing_field_ids,
+        "conflicts": conflict_ids,
+        "pending_documents": pending_document_ids,
+    } == {
+        "missing_required_fields": ["F1"],
+        "conflicts": ["F2"],
+        "pending_documents": ["F3"],
+    }
 
 
 def test_intake_agent_returns_the_llm_calls_model_and_tokens() -> None:
