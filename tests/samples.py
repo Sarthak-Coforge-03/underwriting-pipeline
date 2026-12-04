@@ -1,5 +1,11 @@
-"""Hand-built sample data shared across test modules; mirrors data/submissions/MI-003.txt."""
+"""Hand-built sample data shared across test modules.
 
+Mirrors data/submissions/MI-003.txt and data/mock/*/B-1003.json, so tests never read data/.
+"""
+
+from datetime import date
+
+from underwriting_pipeline.data_access.repositories.in_memory import InMemoryRepository
 from underwriting_pipeline.models.applicant import ApplicantDetails, IntakeExtraction
 from underwriting_pipeline.models.evidence import (
     DownPaymentSourceEvidence,
@@ -9,6 +15,21 @@ from underwriting_pipeline.models.evidence import (
     OccupancyEvidence,
     PropertyTypeEvidence,
     TextEvidence,
+)
+from underwriting_pipeline.records.models import (
+    BorrowerRecords,
+    CreditAccount,
+    CreditReport,
+    Employer,
+    EmploymentRecord,
+    HardInquiry,
+    PropertyValuation,
+)
+from underwriting_pipeline.records.services import (
+    BorrowerRecordsService,
+    CreditReportService,
+    EmploymentService,
+    ValuationService,
 )
 
 REPORT_TEXT_MI003 = """Hi team,
@@ -94,4 +115,100 @@ def build_mi003_extraction(details: ApplicantDetails) -> IntakeExtraction:
             "Says 4 years at Northwind Logistics but also that Jordan switched jobs in August."
         ],
         pending_documents=["Gift letter"],
+    )
+
+
+def build_b1003_records() -> BorrowerRecords:
+    """B-1003's credit report, employment record and valuation, as in data/mock/.
+
+    Returns:
+        BorrowerRecords: score 684, debts 650 + 150, Northwind since 2026-08-04 at 92,000
+        (verified 2026-11-20), property valued at 452,000.
+    """
+    credit_report = CreditReport(
+        borrower_id="B-1003",
+        report_date=date(2026, 11, 15),
+        credit_score=684,
+        accounts=(
+            CreditAccount(
+                creditor="Federal Student Aid Servicer",
+                account_type="student_loan",
+                balance=38400,
+                monthly_payment=650,
+                status="current",
+            ),
+            CreditAccount(
+                creditor="Northbank Visa",
+                account_type="credit_card",
+                balance=4900,
+                monthly_payment=150,
+                status="current",
+            ),
+        ),
+        hard_inquiries=(
+            HardInquiry(
+                creditor="Lakeside Auto Credit", inquiry_date=date(2026, 10, 8)
+            ),
+            HardInquiry(
+                creditor="Metro Furniture Finance", inquiry_date=date(2026, 10, 21)
+            ),
+        ),
+        public_records=(),
+    )
+    employment_record = EmploymentRecord(
+        borrower_id="B-1003",
+        employer=Employer(
+            name="Northwind Logistics",
+            start_date=date(2026, 8, 4),
+            annual_salary=92000,
+        ),
+        position="Operations Analyst",
+        employment_status="active_full_time",
+        income_type="salary",
+        verified_date=date(2026, 11, 20),
+        previous_employers=(
+            Employer(
+                name="Contoso Freight",
+                start_date=date(2022, 3, 1),
+                end_date=date(2026, 7, 25),
+                annual_salary=88500,
+            ),
+        ),
+        remarks="Salary confirmed by HR. No guaranteed bonus or overtime.",
+    )
+    property_valuation = PropertyValuation(
+        borrower_id="B-1003",
+        property_address="418 Alder Lane, Springfield",
+        estimated_value=452000,
+        confidence="medium",
+        valuation_method="automated_valuation_model",
+        valuation_date=date(2026, 11, 16),
+    )
+    return BorrowerRecords(
+        credit_report=credit_report,
+        employment_record=employment_record,
+        property_valuation=property_valuation,
+    )
+
+
+def build_b1003_records_service() -> BorrowerRecordsService:
+    """A BorrowerRecordsService over in-memory repositories holding only B-1003's records.
+
+    Returns:
+        A service whose get_borrower_records("B-1003") returns build_b1003_records().
+    """
+    records = build_b1003_records()
+    credit_report_repository = InMemoryRepository(
+        CreditReport, {"B-1003": records.credit_report}
+    )
+    employment_repository = InMemoryRepository(
+        EmploymentRecord, {"B-1003": records.employment_record}
+    )
+    valuation_repository = InMemoryRepository(
+        PropertyValuation, {"B-1003": records.property_valuation}
+    )
+    return BorrowerRecordsService(
+        credit_report_service=CreditReportService(credit_report_repository),
+        employment_service=EmploymentService(employment_repository),
+        valuation_service=ValuationService(valuation_repository),
     )

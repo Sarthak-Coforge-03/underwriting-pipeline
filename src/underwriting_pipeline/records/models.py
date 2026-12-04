@@ -2,6 +2,8 @@
 
 from datetime import date
 
+from pydantic import BaseModel, ConfigDict
+
 from underwriting_pipeline.data_access.models import RecordModel
 
 
@@ -127,3 +129,21 @@ class PropertyValuation(RecordModel):
     confidence: str
     valuation_method: str
     valuation_date: date
+
+
+class BorrowerRecords(BaseModel):
+    """One borrower's three records, kept together so they travel as one value.
+
+    Not a stored record itself, so it isn't a RecordModel; BorrowerRecordsService builds it.
+
+    Attributes:
+        credit_report: from the credit bureau.
+        employment_record: as confirmed by the employer.
+        property_valuation: estimated value of the property being bought.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    credit_report: CreditReport
+    employment_record: EmploymentRecord
+    property_valuation: PropertyValuation
