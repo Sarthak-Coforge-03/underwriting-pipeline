@@ -3,6 +3,8 @@
 import argparse
 from datetime import UTC, datetime
 
+from opentelemetry.trace import Tracer
+
 from underwriting_pipeline.config import Settings, get_settings
 from underwriting_pipeline.graph.build import run_case
 from underwriting_pipeline.graph.context import PipelineContext
@@ -12,7 +14,7 @@ from underwriting_pipeline.report.case_files import write_case_files
 from underwriting_pipeline.report.trace_table import format_trace_table
 from underwriting_pipeline.submissions.providers import get_submission_service
 from underwriting_pipeline.telemetry.langsmith import langsmith_tracing
-from underwriting_pipeline.telemetry.otel import configure_telemetry
+from underwriting_pipeline.telemetry.otel import TRACER_NAME, configure_telemetry
 
 PROGRAM_NAME = "underwriting-pipeline"
 RUN_COMMAND = "run"
@@ -50,9 +52,10 @@ def run_one_case(case_id: str) -> int:
         and <traces_dir>/otel.jsonl; sends the run to LangSmith if enabled; prints to stdout.
     """
     settings = get_settings()
-    configure_telemetry(settings.otel_traces_file)
+    tracer_provider = configure_telemetry(settings.otel_traces_file)
+    tracer = tracer_provider.get_tracer(TRACER_NAME)
     submission = get_submission_service().get_submission(case_id)
-    context = _build_pipeline_context(settings)
+    context = _build_pipeline_context(settings, tracer)
 
     with langsmith_tracing(settings):
         final_state = run_case(submission, context)
@@ -82,20 +85,22 @@ def _build_argument_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _build_pipeline_context(settings: Settings) -> PipelineContext:
+def _build_pipeline_context(settings: Settings, tracer: Tracer) -> PipelineContext:
     """Build the real dependencies the graph's nodes use.
 
     Args:
         settings: the loaded settings; picks the LLM provider, model and keys.
+        tracer: the configured provider's tracer, writing to settings.otel_traces_file.
 
     Returns:
         A PipelineContext with the configured LLM adapter, the file-backed records
-        service and the UTC clock.
+        service, the UTC clock and the tracer.
     """
     return PipelineContext(
         llm=build_llm_adapter(settings),
         borrower_records_service=get_borrower_records_service(),
         get_current_time=_get_utc_now,
+        tracer=tracer,
     )
 
 

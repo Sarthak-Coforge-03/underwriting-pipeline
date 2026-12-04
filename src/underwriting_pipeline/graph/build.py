@@ -17,6 +17,7 @@ from underwriting_pipeline.graph.nodes.intake import intake_node
 from underwriting_pipeline.models.case_state import CaseState, start_case
 from underwriting_pipeline.submissions.models import Submission
 from underwriting_pipeline.telemetry.langsmith import build_run_config
+from underwriting_pipeline.telemetry.otel import CASE_SPAN_NAME
 
 
 def build_graph() -> CompiledStateGraph:
@@ -43,20 +44,25 @@ def run_case(submission: Submission, context: PipelineContext) -> CaseState:
 
     Args:
         submission: the checked submission, e.g. from SubmissionService.
-        context: the run's dependencies (LLM, records service, clock).
+        context: the run's dependencies (LLM, records service, clock, tracer).
 
     Returns:
         The final CaseState, with each step's result and one trace record per agent.
+        The run's spans are written through context.tracer, under one case span.
 
     Raises:
         Whatever a node raises; the run stops there for now.
     """
     initial_state = start_case(submission, started_at=context.get_current_time())
     graph = build_graph()
-    # invoke returns the final state as a plain dict, so it's validated back into CaseState.
-    final_values = graph.invoke(
-        initial_state,
-        context=context,
-        config=build_run_config(submission.case_id),
-    )
+    # Every stage span, and the SDK's Claude call spans, nest under this one.
+    with context.tracer.start_as_current_span(
+        CASE_SPAN_NAME, attributes={"case_id": submission.case_id}
+    ):
+        # invoke returns the final state as a plain dict, so it's validated back into CaseState.
+        final_values = graph.invoke(
+            initial_state,
+            context=context,
+            config=build_run_config(submission.case_id),
+        )
     return CaseState.model_validate(final_values)

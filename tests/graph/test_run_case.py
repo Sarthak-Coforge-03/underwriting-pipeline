@@ -1,4 +1,8 @@
+import json
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+from opentelemetry.trace import NoOpTracer, Tracer
 
 from tests.fakes import ScriptedLlmAdapter, TickingClock
 from tests.samples import (
@@ -13,13 +17,17 @@ from underwriting_pipeline.models.applicant import IntakeExtraction
 from underwriting_pipeline.models.case_state import CaseState
 from underwriting_pipeline.models.enrichment import EnrichmentFindings
 from underwriting_pipeline.submissions.models import Submission
+from underwriting_pipeline.telemetry.otel import TRACER_NAME, build_tracer_provider
 
 RUN_STARTED_AT = datetime(2026, 11, 20, 9, 0, 0, tzinfo=UTC)
 CLOCK_STEP = timedelta(seconds=1)
 
 
-def _run_mi003_case() -> CaseState:
+def _run_mi003_case(tracer: Tracer) -> CaseState:
     """Run MI-003 through the graph with scripted LLM replies and B-1003's in-memory records.
+
+    Args:
+        tracer: where the run's spans go; NoOpTracer() when a test doesn't read them.
 
     Returns:
         The final CaseState.
@@ -34,14 +42,41 @@ def _run_mi003_case() -> CaseState:
         llm=llm,
         borrower_records_service=build_b1003_records_service(),
         get_current_time=TickingClock(RUN_STARTED_AT, CLOCK_STEP),
+        tracer=tracer,
     )
     submission = Submission(case_id="MI-003", report_text=REPORT_TEXT_MI003)
     return run_case(submission, context)
 
 
+def _read_span_names_with_parent_names(traces_file: Path) -> list[dict[str, object]]:
+    """Read the spans a run wrote and pair each span's name with its parent span's name.
+
+    Args:
+        traces_file: a JSON-lines file written by the span exporter.
+
+    Returns:
+        One {"name": ..., "parent": parent's name or None} dict per span, in file order.
+    """
+    written_spans = []
+    for line in traces_file.read_text(encoding="utf-8").splitlines():
+        written_spans.append(json.loads(line))
+
+    span_name_by_id = {}
+    for written_span in written_spans:
+        span_name_by_id[written_span["context"]["span_id"]] = written_span["name"]
+
+    names_with_parent_names = []
+    for written_span in written_spans:
+        parent_name = span_name_by_id.get(written_span["parent_id"])
+        names_with_parent_names.append(
+            {"name": written_span["name"], "parent": parent_name}
+        )
+    return names_with_parent_names
+
+
 def test_run_case_mi003_completes_with_each_step_handing_on_through_state() -> None:
     """MI-003 ends completed; enrichment used the records fetched for intake's B-1003 (92,000)."""
-    final_state = _run_mi003_case()
+    final_state = _run_mi003_case(NoOpTracer())
 
     assert {
         "status": final_state.status,
@@ -58,7 +93,23 @@ def test_run_case_mi003_completes_with_each_step_handing_on_through_state() -> N
 
 def test_run_case_mi003_records_one_attempt_per_agent_in_order() -> None:
     """The trace holds one record for intake, then one for enrichment; fetch_records adds none."""
-    final_state = _run_mi003_case()
+    final_state = _run_mi003_case(NoOpTracer())
 
     attempt_stages = [attempt.stage for attempt in final_state.attempts]
     assert attempt_stages == ["intake", "enrichment"]
+
+
+def test_run_case_mi003_traces_each_agent_stage_under_one_case_span(
+    tmp_path: Path,
+) -> None:
+    """Intake's and enrichment's spans are children of the case span; the case span has no parent."""
+    traces_file = tmp_path / "otel.jsonl"
+    tracer = build_tracer_provider(traces_file).get_tracer(TRACER_NAME)
+
+    _run_mi003_case(tracer)
+
+    assert _read_span_names_with_parent_names(traces_file) == [
+        {"name": "pipeline.stage.intake", "parent": "pipeline.case"},
+        {"name": "pipeline.stage.enrichment", "parent": "pipeline.case"},
+        {"name": "pipeline.case", "parent": None},
+    ]

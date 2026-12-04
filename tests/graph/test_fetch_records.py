@@ -2,6 +2,7 @@ from datetime import UTC, datetime
 
 import pytest
 from langgraph.runtime import Runtime
+from opentelemetry.trace import NoOpTracer
 
 from tests.fakes import FakeLlmAdapter
 from tests.samples import (
@@ -36,6 +37,7 @@ def test_fetch_records_node_missing_borrower_id_raises_missing_borrower_id() -> 
         llm=FakeLlmAdapter(build_mi003_extraction(details)),
         borrower_records_service=build_b1003_records_service(),
         get_current_time=lambda: STARTED_AT,
+        tracer=NoOpTracer(),
     )
 
     with pytest.raises(MissingBorrowerId):

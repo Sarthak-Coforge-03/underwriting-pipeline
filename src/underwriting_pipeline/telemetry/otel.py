@@ -15,8 +15,16 @@ from opentelemetry.sdk.trace.export import (
     SpanExporter,
     SpanExportResult,
 )
+from opentelemetry.trace import Span
+
+from underwriting_pipeline.models.attempt import AttemptRecord
 
 SERVICE_NAME = "underwriting-pipeline"
+TRACER_NAME = "underwriting_pipeline"
+# One run is one trace: a case span, with one child span per agent stage, under
+# which the Anthropic SDK nests its own span for the Claude call.
+CASE_SPAN_NAME = "pipeline.case"
+STAGE_SPAN_NAME_PREFIX = "pipeline.stage."
 
 
 class JsonLinesFileSpanExporter(SpanExporter):
@@ -84,3 +92,23 @@ def configure_telemetry(traces_file: Path) -> TracerProvider:
     tracer_provider = build_tracer_provider(traces_file)
     trace.set_tracer_provider(tracer_provider)
     return tracer_provider
+
+
+def set_attempt_attributes(stage_span: Span, attempt_record: AttemptRecord) -> None:
+    """Copy a stage's trace record numbers onto its span, so the span alone shows them.
+
+    Args:
+        stage_span: the agent stage's span, still open.
+        attempt_record: that stage's finished trace record.
+
+    Returns:
+        None.
+
+    Side effects:
+        Sets model, input_tokens, output_tokens, cost_usd and duration_ms on the span.
+    """
+    stage_span.set_attribute("model", attempt_record.model)
+    stage_span.set_attribute("input_tokens", attempt_record.input_tokens)
+    stage_span.set_attribute("output_tokens", attempt_record.output_tokens)
+    stage_span.set_attribute("cost_usd", attempt_record.cost_usd)
+    stage_span.set_attribute("duration_ms", attempt_record.duration_ms)
