@@ -64,6 +64,9 @@ docker compose --profile dev down
 # Tests (fast only: fakes, no network, free)
 docker compose --profile dev exec dev uv run pytest
 
+# Tests with a coverage report; fails below 95%, as CI does
+docker compose --profile dev exec dev uv run pytest --cov
+
 # Live tests: call Claude on Foundry, cost money, need the Foundry values in .env
 docker compose --profile dev exec dev uv run pytest -m slow -v
 
@@ -121,4 +124,5 @@ docker compose --profile dev build --no-cache
 - **A new dependency isn't found**: rebuild the image (see above). Code changes don't need a rebuild; dependency changes do.
 - **`Cannot connect to the Docker daemon` / `500 Internal Server Error`**: Docker Desktop isn't running, or hasn't finished starting.
 - **Plain `pytest` reports some tests as "deselected"**: that's by design. Tests marked `slow` call the real API, so plain `pytest` deselects them (`addopts` in `pyproject.toml`).
+- **CI fails with "Required test coverage of 95% not reached"**: run `uv run pytest --cov` locally; the report lists each file with gaps and its missed line numbers. The threshold is `fail_under` in `pyproject.toml`.
 - **Live tests fail with an authentication or connection error**: check `ANTHROPIC_FOUNDRY_BASE_URL` and `ANTHROPIC_FOUNDRY_API_KEY` in `.env`.
