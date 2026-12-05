@@ -5,7 +5,7 @@ Mortgage insurance underwriting pipeline (Python 3.12, managed with [uv](https:/
 Everything runs in Docker, through two separate compose services:
 
 - **`dev`** (profile `dev`): tests, linting and builds. Your local code is mounted at `/app`, so edits on your machine show up in the container straight away; no rebuild is needed for code changes. Runs from here write `cases/` and `traces/` into your working folder.
-- **`pipeline`** (profile `run`): real runs. The code and input data are baked into a slim image (no tests, no bind mount), and case and trace records go to named Docker volumes. See [Real runs](#real-runs-pipeline-service).
+- **`pipeline`** (profile `pipeline`): real runs. The code and input data are baked into a slim image (no tests, no bind mount), and case and trace records go to named Docker volumes. See [Real runs](#real-runs-pipeline-service).
 
 ## Prerequisites
 
@@ -112,21 +112,21 @@ The `pipeline` service runs the CLI from a runtime image: the code is copied in 
 
 ```bash
 # Build the runtime image (first time, and after code or dependency changes)
-docker compose --profile run build pipeline
+docker compose --profile pipeline build pipeline
 
 # Run every case, then print the cost and latency summary (the default command)
-docker compose --profile run run --rm pipeline
+docker compose --profile pipeline run --rm pipeline
 
 # Run one case: arguments after the service name go to the CLI
-docker compose --profile run run --rm pipeline run MI-003
+docker compose --profile pipeline run --rm pipeline run MI-003
 
 # Failure demo: MI-003's risk scoring times out 3 times and escalates; exit code still 0.
 # It overwrites MI-003's records in the volumes.
-docker compose --profile run run --rm -e FAULT=risk_scoring:timeout:always@MI-003 pipeline
+docker compose --profile pipeline run --rm -e FAULT=risk_scoring:timeout:always@MI-003 pipeline
 
 # Read a saved record from a volume
-docker compose --profile run run --rm --entrypoint cat pipeline /app/cases/MI-003.json
-docker compose --profile run run --rm --entrypoint cat pipeline /app/traces/MI-003.jsonl
+docker compose --profile pipeline run --rm --entrypoint cat pipeline /app/cases/MI-003.json
+docker compose --profile pipeline run --rm --entrypoint cat pipeline /app/traces/MI-003.jsonl
 
 # List the volumes, or delete them to clear all saved runs
 docker volume ls
@@ -141,7 +141,7 @@ The container installs exactly what is in `uv.lock`. To change dependencies:
 uv add <package>                            # on your machine: updates pyproject.toml and uv.lock
 docker compose --profile dev build          # rebuild the image with the new lock file
 docker compose --profile dev up -d          # restart the container on the new image
-docker compose --profile run build pipeline # rebuild the runtime image too
+docker compose --profile pipeline build pipeline # rebuild the runtime image too
 ```
 
 ## Cleaning up
@@ -159,8 +159,8 @@ docker image rm underwriting-pipeline:runtime
 
 ## Troubleshooting
 
-- **`no service selected` or nothing starts**: the `dev` service only starts with `--profile dev` (or `COMPOSE_PROFILES=dev`), and `pipeline` only with `--profile run`.
-- **A real run doesn't reflect a code change**: the `pipeline` image holds a copy of the code; rebuild it with `docker compose --profile run build pipeline`.
+- **`no service selected` or nothing starts**: the `dev` service only starts with `--profile dev` (or `COMPOSE_PROFILES=dev`), and `pipeline` only with `--profile pipeline`.
+- **A real run doesn't reflect a code change**: the `pipeline` image holds a copy of the code; rebuild it with `docker compose --profile pipeline build pipeline`.
 - **`env file .env not found`** from the `pipeline` service: create `.env` from `.env.example` first (see Configuration).
 - **A new dependency isn't found**: rebuild the image (see above). Code changes don't need a rebuild; dependency changes do.
 - **`Cannot connect to the Docker daemon` / `500 Internal Server Error`**: Docker Desktop isn't running, or hasn't finished starting.

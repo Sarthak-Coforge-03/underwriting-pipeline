@@ -20,7 +20,7 @@ services:
   # Real runs: the code is baked into the image (no bind mount), and case and trace
   # output goes to named volumes, kept apart from the dev container's host folders.
   pipeline:
-    profiles: ["run"]
+    profiles: ["pipeline"]
     build:
       context: .
       target: runtime

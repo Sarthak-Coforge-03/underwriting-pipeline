@@ -26,7 +26,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 CMD ["bash"]
 
 
-# Runtime image for real runs (compose.yaml, run profile): runtime dependencies,
+# Runtime image for real runs (compose.yaml, pipeline profile): runtime dependencies,
 # the code and the input data only; no tests, pytest or ruff, and no bind mount.
 FROM ghcr.io/astral-sh/uv:0.12.23-python3.12-trixie-slim AS runtime
 
