@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta
 from tests.samples import build_mi003_attempts
 from underwriting_pipeline.models.attempt import AttemptRecord
 from underwriting_pipeline.models.case_state import CaseState
+from underwriting_pipeline.models.decision import Decision
 from underwriting_pipeline.report.run_summary import format_run_summary
 
 CASE_STARTED_AT = datetime(2026, 11, 20, 9, 0, 0, tzinfo=UTC)
@@ -19,7 +20,7 @@ def _build_finished_case(
         latency: wall-clock time from start to finish.
 
     Returns:
-        A CaseState with status "completed", started at CASE_STARTED_AT.
+        A CaseState with status "completed" and Claude's refer, started at CASE_STARTED_AT.
     """
     return CaseState(
         case_id=case_id,
@@ -28,6 +29,12 @@ def _build_finished_case(
         started_at=CASE_STARTED_AT,
         finished_at=CASE_STARTED_AT + latency,
         attempts=attempts,
+        decision=Decision(
+            outcome="refer",
+            reasons=["Credit score 684 is in the refer zone (620–699)"],
+            premium_tier=None,
+            decided_by="llm",
+        ),
     )
 
 
@@ -50,8 +57,8 @@ def _find_line_starting_with(table: str, first_word: str) -> str:
     raise LookupError(f"no line starts with {first_word!r}")
 
 
-def test_run_summary_case_row_shows_steps_latency_tokens_and_cost() -> None:
-    """MI-003 ran 5 s with 2 agent steps: 5000 ms, 3000 / 1500 tokens, $0.0840."""
+def test_run_summary_case_row_shows_decision_attempts_latency_tokens_and_cost() -> None:
+    """MI-003, Claude's refer, ran 5 s with 2 attempts: 5000 ms, 3000 / 1500 tokens, $0.0840."""
     mi003_case = _build_finished_case(
         "MI-003", build_mi003_attempts(), timedelta(seconds=5)
     )
@@ -62,6 +69,8 @@ def test_run_summary_case_row_shows_steps_latency_tokens_and_cost() -> None:
     assert mi003_line.split() == [
         "MI-003",
         "completed",
+        "refer",
+        "llm",
         "2",
         "5000",
         "3000",

@@ -16,6 +16,7 @@ from underwriting_pipeline.llm.fault_injection import (
 from underwriting_pipeline.models.case_state import CaseState
 from underwriting_pipeline.records.providers import get_borrower_records_service
 from underwriting_pipeline.report.case_files import write_case_files
+from underwriting_pipeline.report.decision_summary import format_decision
 from underwriting_pipeline.report.run_summary import format_run_summary
 from underwriting_pipeline.report.trace_table import format_trace_table
 from underwriting_pipeline.submissions.providers import get_submission_service
@@ -105,6 +106,7 @@ def _run_and_report_case(
     )
     print(f"Case {final_state.case_id}: {final_state.status}")
     print(format_trace_table(final_state.attempts))
+    print(format_decision(final_state))
     print(f"Case record:   {case_files['case_file']}")
     print(f"Trace records: {case_files['trace_file']}")
     print()
@@ -174,7 +176,7 @@ def _prepare_pipeline_context(settings: Settings) -> PipelineContext:
     Returns:
         A PipelineContext with the configured LLM adapter, the file-backed records
         service, the UTC clock, a tracer writing to settings.otel_traces_file, and
-        time.sleep for the waits between retries.
+        _wait_before_retry for the waits between retries.
     """
     tracer_provider = configure_telemetry(settings.otel_traces_file)
     return PipelineContext(
@@ -182,8 +184,22 @@ def _prepare_pipeline_context(settings: Settings) -> PipelineContext:
         borrower_records_service=get_borrower_records_service(),
         get_current_time=_get_utc_now,
         tracer=tracer_provider.get_tracer(TRACER_NAME),
-        sleep=time.sleep,
+        sleep=_wait_before_retry,
     )
+
+
+def _wait_before_retry(seconds: float) -> None:
+    """Say how long the pipeline is backing off, then wait that long.
+
+    Args:
+        seconds: the wait tenacity chose, e.g. 1.0, then 2.0.
+
+    Side effects:
+        Prints e.g. "Waiting 1s before retrying…", so the backoff shows as it happens.
+    """
+    # :g drops the ".0" tenacity's float waits carry.
+    print(f"Waiting {seconds:g}s before retrying…")
+    time.sleep(seconds)
 
 
 def _get_utc_now() -> datetime:

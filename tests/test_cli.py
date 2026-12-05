@@ -141,15 +141,25 @@ def test_cli_run_all_fault_for_mi003_escalates_only_that_case(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """FAULT=risk_scoring:timeout:always@MI-003: MI-001 completes, MI-003 escalates, exit 0."""
+    """FAULT for MI-003: MI-001 completes; MI-003 waits 1s, 2s, then escalates to a code REFER; exit 0."""
     monkeypatch.setenv("FAULT", "risk_scoring:timeout:always@MI-003")
     monkeypatch.setattr(cli.time, "sleep", RecordingSleep())
 
     exit_code = cli.main(["run-all"])
 
     printed_lines = capsys.readouterr().out.splitlines()
-    assert {
-        "exit_code": exit_code,
-        "is_mi001_completed": "Case MI-001: completed" in printed_lines,
-        "is_mi003_escalated": "Case MI-003: escalated" in printed_lines,
-    } == {"exit_code": 0, "is_mi001_completed": True, "is_mi003_escalated": True}
+    expected_lines = [
+        "Case MI-001: completed",
+        "Waiting 1s before retrying…",
+        "Waiting 2s before retrying…",
+        "Case MI-003: escalated",
+        "Decision: REFER (set by code_escalation)",
+    ]
+    missing_lines = []
+    for expected_line in expected_lines:
+        if expected_line not in printed_lines:
+            missing_lines.append(expected_line)
+    assert {"exit_code": exit_code, "missing_lines": missing_lines} == {
+        "exit_code": 0,
+        "missing_lines": [],
+    }
