@@ -3,11 +3,12 @@
 import json
 from pathlib import Path
 
+from underwriting_pipeline.agents.open_items import collect_open_items, list_flags
 from underwriting_pipeline.checks.citations import find_citation_problems
 from underwriting_pipeline.llm.errors import InvalidAgentOutput
 from underwriting_pipeline.llm.port import LlmAdapter, LlmRequest
 from underwriting_pipeline.models.agent_result import AgentResult
-from underwriting_pipeline.models.applicant import Applicant, IntakeFlag, IntakeFlags
+from underwriting_pipeline.models.applicant import Applicant, IntakeFlags
 from underwriting_pipeline.models.enrichment import Enrichment
 from underwriting_pipeline.models.risk import Risk, RiskSignalFindings
 from underwriting_pipeline.rules.metrics import compute_risk_metrics
@@ -75,11 +76,7 @@ def _build_request(
     Returns:
         A request for RiskSignalFindings with the risk scoring system prompt.
     """
-    open_items = {
-        "flags": [flag.model_dump() for flag in _collect_flags(flags)],
-        "discrepancies": [item.model_dump() for item in enrichment.discrepancies],
-        "new_data": [item.model_dump() for item in enrichment.new_data],
-    }
+    open_items = collect_open_items(flags, enrichment)
     open_items_json = json.dumps(open_items, indent=JSON_INDENT)
     return LlmRequest[RiskSignalFindings](
         stage=STAGE,
@@ -87,18 +84,6 @@ def _build_request(
         user_content=f"<open_items>\n{open_items_json}\n</open_items>",
         output_model=RiskSignalFindings,
     )
-
-
-def _collect_flags(flags: IntakeFlags) -> list[IntakeFlag]:
-    """All intake flags in their numbering order: missing fields, conflicts, pending documents.
-
-    Args:
-        flags: intake's flags.
-
-    Returns:
-        One list of every flag, e.g. [F1 conflict, F2 pending gift letter] for MI-003.
-    """
-    return flags.missing_required_fields + flags.conflicts + flags.pending_documents
 
 
 def _raise_if_citation_problems(
@@ -115,7 +100,7 @@ def _raise_if_citation_problems(
         InvalidAgentOutput: listing every citation problem.
     """
     known_item_ids = set()
-    for flag in _collect_flags(flags):
+    for flag in list_flags(flags):
         known_item_ids.add(flag.item_id)
     for discrepancy in enrichment.discrepancies:
         known_item_ids.add(discrepancy.item_id)
