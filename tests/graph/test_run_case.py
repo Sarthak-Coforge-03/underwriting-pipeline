@@ -16,6 +16,7 @@ from underwriting_pipeline.graph.context import PipelineContext
 from underwriting_pipeline.models.applicant import IntakeExtraction
 from underwriting_pipeline.models.case_state import CaseState
 from underwriting_pipeline.models.enrichment import EnrichmentFindings
+from underwriting_pipeline.models.risk import RiskSignalFindings
 from underwriting_pipeline.submissions.models import Submission
 from underwriting_pipeline.telemetry.otel import TRACER_NAME, build_tracer_provider
 
@@ -36,6 +37,7 @@ def _run_mi003_case(tracer: Tracer) -> CaseState:
         {
             IntakeExtraction: build_mi003_extraction(build_mi003_details()),
             EnrichmentFindings: EnrichmentFindings(discrepancies=[], new_data=[]),
+            RiskSignalFindings: RiskSignalFindings(signals=[]),
         }
     )
     context = PipelineContext(
@@ -75,34 +77,36 @@ def _read_span_names_with_parent_names(traces_file: Path) -> list[dict[str, obje
 
 
 def test_run_case_mi003_completes_with_each_step_handing_on_through_state() -> None:
-    """MI-003 ends completed; enrichment used the records fetched for intake's B-1003 (92,000)."""
+    """MI-003 ends completed: enrichment used B-1003's records (92,000); risk, zones only, is moderate."""
     final_state = _run_mi003_case(NoOpTracer())
 
     assert {
         "status": final_state.status,
         "borrower_id": final_state.applicant.details.borrower_id.value,
         "verified_income": final_state.enrichment.verified.annual_income,
+        "risk_tier": final_state.risk.scorecard.tier,
         "is_finished": final_state.finished_at is not None,
     } == {
         "status": "completed",
         "borrower_id": "B-1003",
         "verified_income": 92000,
+        "risk_tier": "moderate",
         "is_finished": True,
     }
 
 
 def test_run_case_mi003_records_one_attempt_per_agent_in_order() -> None:
-    """The trace holds one record for intake, then one for enrichment; fetch_records adds none."""
+    """The trace holds one record each for intake, enrichment and risk_scoring; fetch_records adds none."""
     final_state = _run_mi003_case(NoOpTracer())
 
     attempt_stages = [attempt.stage for attempt in final_state.attempts]
-    assert attempt_stages == ["intake", "enrichment"]
+    assert attempt_stages == ["intake", "enrichment", "risk_scoring"]
 
 
 def test_run_case_mi003_traces_each_agent_stage_under_one_case_span(
     tmp_path: Path,
 ) -> None:
-    """Intake's and enrichment's spans are children of the case span; the case span has no parent."""
+    """Each agent stage's span is a child of the case span; the case span has no parent."""
     traces_file = tmp_path / "otel.jsonl"
     tracer = build_tracer_provider(traces_file).get_tracer(TRACER_NAME)
 
@@ -111,5 +115,6 @@ def test_run_case_mi003_traces_each_agent_stage_under_one_case_span(
     assert _read_span_names_with_parent_names(traces_file) == [
         {"name": "pipeline.stage.intake", "parent": "pipeline.case"},
         {"name": "pipeline.stage.enrichment", "parent": "pipeline.case"},
+        {"name": "pipeline.stage.risk_scoring", "parent": "pipeline.case"},
         {"name": "pipeline.case", "parent": None},
     ]
