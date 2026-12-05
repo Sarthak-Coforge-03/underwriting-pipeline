@@ -4,6 +4,7 @@ import anthropic
 import httpx2
 import pydantic
 import pytest
+from langsmith import Client, trace, tracing_context
 from pydantic import BaseModel
 
 from underwriting_pipeline.llm.anthropic_adapter import AnthropicAdapter
@@ -156,6 +157,39 @@ def test_anthropic_adapter_end_turn_returns_parsed_output_and_tokens() -> None:
         input_tokens=120,
         output_tokens=45,
     )
+
+
+def test_anthropic_adapter_traces_call_as_llm_run_with_model_and_tokens() -> None:
+    """With LangSmith tracing on, the call is one "llm" step naming the deployment and its 120 / 45 tokens."""
+    response = _build_response("end_turn", CapitalAnswer(capital="Paris"))
+    adapter = _build_adapter(StubMessages(response=response))
+    # "local" records the run tree in memory and sends nothing; the client is never used.
+    with (
+        tracing_context(enabled="local", client=Client(api_key="unused")),
+        trace("case") as parent_run,
+    ):
+        adapter.generate_structured(_build_request())
+
+    llm_runs = []
+    for child_run in parent_run.child_runs:
+        llm_runs.append(
+            {
+                "run_type": child_run.run_type,
+                "model_name": child_run.metadata["ls_model_name"],
+                "usage_metadata": child_run.outputs["usage_metadata"],
+            }
+        )
+    assert llm_runs == [
+        {
+            "run_type": "llm",
+            "model_name": DEPLOYMENT_NAME,
+            "usage_metadata": {
+                "input_tokens": 120,
+                "output_tokens": 45,
+                "total_tokens": 165,
+            },
+        }
+    ]
 
 
 def test_anthropic_adapter_refusal_raises_invalid_agent_output() -> None:

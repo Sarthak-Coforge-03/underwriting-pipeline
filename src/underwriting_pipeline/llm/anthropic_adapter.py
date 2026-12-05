@@ -2,10 +2,18 @@
 
 Works with any Anthropic client (first-party or AnthropicFoundry); providers.py
 decides which one. Translates every SDK failure into the neutral errors in llm.errors.
+
+Each call is traced to LangSmith as an "llm" step, with the model name and token usage,
+whenever LangSmith tracing is on. LangSmith prices steps by its own model table, so it
+may show no cost, or a wrong one, for a Foundry deployment name; the pipeline's trace
+records remain the source of truth for cost.
 """
+
+from typing import Any
 
 import anthropic
 import pydantic
+from langsmith import traceable
 from pydantic import BaseModel
 
 from underwriting_pipeline.llm.errors import (
@@ -24,6 +32,49 @@ MAX_OUTPUT_TOKENS = 16000
 TIMEOUT_SECONDS = 60
 SDK_MAX_RETRIES = 0
 FIRST_SERVER_ERROR_STATUS = 500
+# How each call appears in LangSmith: the step's name, and the provider it reports.
+LLM_RUN_NAME = "claude"
+LANGSMITH_PROVIDER = "anthropic"
+
+
+def _describe_call_inputs(inputs: dict[str, Any]) -> dict[str, object]:
+    """What LangSmith shows as a call's input: the prompts as a chat, and the stage.
+
+    Args:
+        inputs: the traced method's arguments, {"self": the adapter, "request": LlmRequest}.
+
+    Returns:
+        {"messages": [system message, user message], "stage": e.g. "intake"}; leaves out
+        the adapter and the output model class, which aren't readable as data.
+    """
+    request = inputs["request"]
+    return {
+        "messages": [
+            {"role": "system", "content": request.system_prompt},
+            {"role": "user", "content": request.user_content},
+        ],
+        "stage": request.stage,
+    }
+
+
+def _describe_call_outputs(result: LlmResult) -> dict[str, object]:
+    """What LangSmith shows as a call's output: the parsed reply and its token usage.
+
+    Args:
+        result: the call's LlmResult.
+
+    Returns:
+        {"output": the parsed reply as JSON, "usage_metadata": {"input_tokens",
+        "output_tokens", "total_tokens"}}; usage_metadata is the key LangSmith reads tokens from.
+    """
+    return {
+        "output": result.parsed.model_dump(mode="json"),
+        "usage_metadata": {
+            "input_tokens": result.input_tokens,
+            "output_tokens": result.output_tokens,
+            "total_tokens": result.input_tokens + result.output_tokens,
+        },
+    }
 
 
 class AnthropicAdapter(LlmAdapter):
@@ -60,6 +111,37 @@ class AnthropicAdapter(LlmAdapter):
             LlmUnavailable: connection error, rate limit (429) or server error (5xx).
             LlmRequestRejected: any other HTTP error, e.g. 400 or 401.
             InvalidAgentOutput: refused, cut off at MAX_OUTPUT_TOKENS, or unparseable.
+        """
+        # The model name differs per adapter, so it's passed per call, not in the decorator.
+        return self._generate_traced(
+            request,
+            langsmith_extra={
+                "metadata": {
+                    "ls_provider": LANGSMITH_PROVIDER,
+                    "ls_model_name": self.model_id,
+                }
+            },
+        )
+
+    @traceable(
+        run_type="llm",
+        name=LLM_RUN_NAME,
+        process_inputs=_describe_call_inputs,
+        process_outputs=_describe_call_outputs,
+    )
+    def _generate_traced[OutputT: BaseModel](
+        self, request: LlmRequest[OutputT]
+    ) -> LlmResult[OutputT]:
+        """Make the call as one LangSmith "llm" step; a raised error marks the step failed.
+
+        Args:
+            request: the prompts, the stage name and the output model.
+
+        Returns:
+            See generate_structured.
+
+        Raises:
+            See generate_structured.
         """
         response = self._send(request)
         _check_stop_reason(response, request.stage)
