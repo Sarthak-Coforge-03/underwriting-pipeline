@@ -35,6 +35,7 @@ SETTINGS_ENVIRONMENT_VARIABLES = [
     "LANGSMITH_TRACING",
     "LANGSMITH_API_KEY",
     "LANGSMITH_PROJECT",
+    "FAULT",
 ]
 # Cached getters built from settings; cleared so none built over the real data/ leaks in.
 CACHED_GETTERS = [

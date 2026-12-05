@@ -1,10 +1,9 @@
 from datetime import UTC, datetime
 
-import pytest
 from langgraph.runtime import Runtime
 from opentelemetry.trace import NoOpTracer
 
-from tests.fakes import FakeLlmAdapter
+from tests.fakes import FakeLlmAdapter, RecordingSleep
 from tests.samples import (
     REPORT_TEXT_MI003,
     build_b1003_records_service,
@@ -12,7 +11,6 @@ from tests.samples import (
     build_mi003_extraction,
 )
 from underwriting_pipeline.graph.context import PipelineContext
-from underwriting_pipeline.graph.errors import MissingBorrowerId
 from underwriting_pipeline.graph.nodes.fetch_records import fetch_records_node
 from underwriting_pipeline.models.applicant import Applicant, IntakeFlag, IntakeFlags
 from underwriting_pipeline.models.case_state import CaseState
@@ -20,8 +18,8 @@ from underwriting_pipeline.models.case_state import CaseState
 STARTED_AT = datetime(2026, 11, 20, 9, 0, 0, tzinfo=UTC)
 
 
-def test_fetch_records_node_missing_borrower_id_raises_missing_borrower_id() -> None:
-    """An applicant whose borrower_id is null can't have records looked up, so the step stops."""
+def test_fetch_records_node_missing_borrower_id_escalates() -> None:
+    """An applicant whose borrower_id is null can't have records looked up, so the case escalates."""
     details = build_mi003_details().model_copy(update={"borrower_id": None})
     missing_borrower_id_flag = IntakeFlag(item_id="F1", description="borrower_id")
     flags = IntakeFlags(
@@ -41,7 +39,14 @@ def test_fetch_records_node_missing_borrower_id_raises_missing_borrower_id() -> 
         borrower_records_service=build_b1003_records_service(),
         get_current_time=lambda: STARTED_AT,
         tracer=NoOpTracer(),
+        sleep=RecordingSleep(),
     )
 
-    with pytest.raises(MissingBorrowerId):
-        fetch_records_node(state, Runtime(context=context))
+    update = fetch_records_node(state, Runtime(context=context))
+
+    assert update == {
+        "attempts": [],
+        "status": "escalated",
+        "failed_stage": "fetch_records",
+        "failure_reason": "fetch_records failed: missing_input",
+    }

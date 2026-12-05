@@ -93,3 +93,20 @@ def require_decision(state: CaseState) -> Decision:
     if state.decision is None:
         raise ValueError(f"{state.case_id}: no decision; recommendation must run first")
     return state.decision
+
+
+def require_failure_reason(state: CaseState) -> str:
+    """Return why the case escalated, which the escalate step puts first in its reasons.
+
+    Args:
+        state: the escalated case.
+
+    Returns:
+        The stored failure reason, e.g. "risk_scoring failed after 3 attempts: timeout".
+
+    Raises:
+        ValueError: if no step stored one; only an escalated update routes here.
+    """
+    if state.failure_reason is None:
+        raise ValueError(f"{state.case_id}: no failure_reason; nothing escalated")
+    return state.failure_reason

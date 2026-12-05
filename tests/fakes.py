@@ -62,25 +62,28 @@ class ScriptedLlmAdapter(LlmAdapter):
     """An LlmAdapter that replies according to the requested output model; no network.
 
     Lets one fake serve a whole pipeline run, where each agent asks for a different model.
+    A reply can be an exception, raised on every call, to make one stage fail.
 
     Attributes:
-        parsed_by_output_model: the reply for each output model, e.g. {IntakeExtraction: ...}.
+        parsed_by_output_model: the reply for each output model, e.g. {IntakeExtraction: ...}
+            or {RiskSignalFindings: LlmTimeout(...)}.
     """
 
     def __init__(
-        self, parsed_by_output_model: dict[type[BaseModel], BaseModel]
+        self, parsed_by_output_model: dict[type[BaseModel], BaseModel | Exception]
     ) -> None:
         """Set the replies.
 
         Args:
-            parsed_by_output_model: what to return as LlmResult.parsed for each output model.
+            parsed_by_output_model: what to return as LlmResult.parsed, or raise, for each
+                output model.
         """
         self.parsed_by_output_model = parsed_by_output_model
 
     def generate_structured[OutputT: BaseModel](
         self, request: LlmRequest[OutputT]
     ) -> LlmResult[OutputT]:
-        """Return the scripted reply for the request's output model.
+        """Return the scripted reply for the request's output model, or raise it if it's an error.
 
         Args:
             request: the request an agent sent.
@@ -90,9 +93,13 @@ class ScriptedLlmAdapter(LlmAdapter):
 
         Raises:
             KeyError: if no reply is scripted for the request's output model.
+            The scripted exception, if the reply is one.
         """
+        reply = self.parsed_by_output_model[request.output_model]
+        if isinstance(reply, Exception):
+            raise reply
         return LlmResult[OutputT](
-            parsed=self.parsed_by_output_model[request.output_model],
+            parsed=reply,
             model=FAKE_MODEL_ID,
             input_tokens=0,
             output_tokens=0,
@@ -128,3 +135,23 @@ class TickingClock:
         current_time = self.next_time
         self.next_time = current_time + self.step
         return current_time
+
+
+class RecordingSleep:
+    """A stand-in for time.sleep that records each wait and returns at once.
+
+    Attributes:
+        waits: the seconds asked for, in call order, e.g. [1, 2].
+    """
+
+    def __init__(self) -> None:
+        """Start with no waits recorded."""
+        self.waits: list[float] = []
+
+    def __call__(self, seconds: float) -> None:
+        """Record the wait without sleeping.
+
+        Args:
+            seconds: how long the caller asked to wait.
+        """
+        self.waits.append(seconds)

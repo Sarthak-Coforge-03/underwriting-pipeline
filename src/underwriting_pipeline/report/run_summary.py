@@ -1,4 +1,4 @@
-"""A plain-text summary of a batch run: cost and latency per case, then the batch total."""
+"""A plain-text summary of a batch run: decision, cost and latency per case, then the batch total."""
 
 from underwriting_pipeline.models.case_state import CaseState
 from underwriting_pipeline.report.attempt_totals import sum_attempts
@@ -13,7 +13,10 @@ from underwriting_pipeline.telemetry.attempt_record import measure_duration_ms
 COLUMN_WIDTH_BY_HEADER = {
     "CASE": 8,
     "STATUS": 11,
-    "AGENT_STEPS": 11,
+    "OUTCOME": 8,
+    "DECIDED_BY": 15,
+    # Counts every attempt, retries included, not only each agent step once.
+    "ATTEMPTS": 8,
     "LATENCY_MS": 10,
     "IN_TOKENS": 9,
     "OUT_TOKENS": 10,
@@ -48,12 +51,20 @@ def _build_case_cells(final_state: CaseState) -> list[str]:
         final_state: the finished case.
 
     Returns:
-        Seven strings: case ID, status, agent steps, latency, tokens in/out, cost.
+        Nine strings: case ID, status, outcome, decided by (both "" with no decision),
+        attempts, latency, tokens in/out, cost.
     """
     totals = sum_attempts(final_state.attempts)
+    outcome = ""
+    decided_by = ""
+    if final_state.decision is not None:
+        outcome = final_state.decision.outcome
+        decided_by = final_state.decision.decided_by
     return [
         final_state.case_id,
         final_state.status,
+        outcome,
+        decided_by,
         str(len(final_state.attempts)),
         str(_measure_case_latency_ms(final_state)),
         str(totals.input_tokens),
@@ -63,13 +74,14 @@ def _build_case_cells(final_state: CaseState) -> list[str]:
 
 
 def _build_total_cells(final_states: list[CaseState]) -> list[str]:
-    """Sum agent steps, latency, tokens and cost across the batch into the TOTAL row.
+    """Sum attempts, latency, tokens and cost across the batch into the TOTAL row.
 
     Args:
         final_states: the finished cases.
 
     Returns:
-        Seven strings in COLUMN_WIDTH_BY_HEADER order; status is empty.
+        Nine strings in COLUMN_WIDTH_BY_HEADER order; status, outcome and decided by
+        are empty.
     """
     all_attempts = []
     total_latency_ms = 0
@@ -79,6 +91,8 @@ def _build_total_cells(final_states: list[CaseState]) -> list[str]:
     totals = sum_attempts(all_attempts)
     return [
         TOTAL_LABEL,
+        "",
+        "",
         "",
         str(len(all_attempts)),
         str(total_latency_ms),

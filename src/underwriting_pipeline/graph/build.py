@@ -4,9 +4,15 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
 from underwriting_pipeline.graph.context import PipelineContext
+from underwriting_pipeline.graph.escalation import (
+    CONTINUE_ROUTE,
+    ESCALATE_ROUTE,
+    route_on_status,
+)
 from underwriting_pipeline.graph.nodes import (
     DECISION_CHECK_NODE,
     ENRICHMENT_NODE,
+    ESCALATE_NODE,
     FETCH_RECORDS_NODE,
     FINALIZE_NODE,
     INTAKE_NODE,
@@ -15,6 +21,7 @@ from underwriting_pipeline.graph.nodes import (
 )
 from underwriting_pipeline.graph.nodes.decision_check import decision_check_node
 from underwriting_pipeline.graph.nodes.enrichment import enrichment_node
+from underwriting_pipeline.graph.nodes.escalate import escalate_node
 from underwriting_pipeline.graph.nodes.fetch_records import fetch_records_node
 from underwriting_pipeline.graph.nodes.finalize import finalize_node
 from underwriting_pipeline.graph.nodes.intake import intake_node
@@ -25,10 +32,19 @@ from underwriting_pipeline.submissions.models import Submission
 from underwriting_pipeline.telemetry.langsmith import build_run_config
 from underwriting_pipeline.telemetry.otel import CASE_SPAN_NAME
 
+# Each step that can give up, and where the case goes next if it doesn't.
+NEXT_NODE_BY_STEP_NODE = {
+    INTAKE_NODE: FETCH_RECORDS_NODE,
+    FETCH_RECORDS_NODE: ENRICHMENT_NODE,
+    ENRICHMENT_NODE: RISK_SCORING_NODE,
+    RISK_SCORING_NODE: RECOMMENDATION_NODE,
+    RECOMMENDATION_NODE: DECISION_CHECK_NODE,
+}
+
 
 def build_graph() -> CompiledStateGraph:
-    """Wire the nodes in order: intake → fetch_records → enrichment → risk_scoring →
-    recommendation → decision_check → finalize.
+    """Wire intake → fetch_records → enrichment → risk_scoring → recommendation →
+    decision_check → finalize; any step that gives up goes to escalate → finalize.
 
     Returns:
         The compiled graph; invoke it with a CaseState and a PipelineContext.
@@ -40,13 +56,16 @@ def build_graph() -> CompiledStateGraph:
     graph.add_node(RISK_SCORING_NODE, risk_scoring_node)
     graph.add_node(RECOMMENDATION_NODE, recommendation_node)
     graph.add_node(DECISION_CHECK_NODE, decision_check_node)
+    graph.add_node(ESCALATE_NODE, escalate_node)
     graph.add_node(FINALIZE_NODE, finalize_node)
     graph.add_edge(START, INTAKE_NODE)
-    graph.add_edge(INTAKE_NODE, FETCH_RECORDS_NODE)
-    graph.add_edge(FETCH_RECORDS_NODE, ENRICHMENT_NODE)
-    graph.add_edge(ENRICHMENT_NODE, RISK_SCORING_NODE)
-    graph.add_edge(RISK_SCORING_NODE, RECOMMENDATION_NODE)
-    graph.add_edge(RECOMMENDATION_NODE, DECISION_CHECK_NODE)
+    for step_node, next_node in NEXT_NODE_BY_STEP_NODE.items():
+        graph.add_conditional_edges(
+            step_node,
+            route_on_status,
+            {CONTINUE_ROUTE: next_node, ESCALATE_ROUTE: ESCALATE_NODE},
+        )
+    graph.add_edge(ESCALATE_NODE, FINALIZE_NODE)
     graph.add_edge(DECISION_CHECK_NODE, FINALIZE_NODE)
     graph.add_edge(FINALIZE_NODE, END)
     return graph.compile()

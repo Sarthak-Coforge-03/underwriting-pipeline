@@ -37,6 +37,7 @@ cp .env.example .env   # then edit .env; it's git-ignored, never commit it
 | `LANGSMITH_TRACING` | `false` | Send each case's graph run to LangSmith; needs `LANGSMITH_API_KEY` |
 | `LANGSMITH_API_KEY` | none | LangSmith API key |
 | `LANGSMITH_PROJECT` | `mi-underwriting` | LangSmith project the runs go to |
+| `FAULT` | none | Failure demo: `stage:kind:always[@case_id]` makes that stage's LLM calls fail (`timeout`, `unavailable` or `rejected`), e.g. `risk_scoring:timeout:always@MI-003` |
 
 An input folder that doesn't exist stops the app at startup with an error naming the variable; the output folders (`CASES_DIR`, `TRACES_DIR`) are created on the first run.
 
@@ -85,6 +86,10 @@ docker compose --profile dev exec dev uv run underwriting-pipeline run MI-003
 
 # Run every case in SUBMISSIONS_DIR (also billed), then print a cost and latency summary
 docker compose --profile dev exec dev uv run underwriting-pipeline run-all
+
+# Failure demo (billed): MI-003's risk scoring times out 3 times, so it escalates to a
+# REFER set by code; the other cases run normally and the exit code is still 0
+docker compose --profile dev exec -e FAULT=risk_scoring:timeout:always@MI-003 dev uv run underwriting-pipeline run-all
 
 # Open a shell inside the container
 docker compose --profile dev exec dev bash

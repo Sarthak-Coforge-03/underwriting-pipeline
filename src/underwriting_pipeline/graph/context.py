@@ -20,9 +20,12 @@ class PipelineContext:
         get_current_time: returns the current UTC time, e.g. lambda: datetime.now(UTC).
         tracer: where the run's OpenTelemetry spans go, e.g. the configured provider's
             tracer, or NoOpTracer() in tests that don't read spans.
+        sleep: waits between retry attempts, e.g. time.sleep, or a fake that only
+            records the waits in tests.
     """
 
     llm: LlmAdapter
     borrower_records_service: BorrowerRecordsService
     get_current_time: Callable[[], datetime]
     tracer: Tracer
+    sleep: Callable[[float], None]

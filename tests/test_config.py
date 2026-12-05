@@ -9,7 +9,7 @@ from underwriting_pipeline.config import Settings, get_settings
 def test_settings_without_overrides_uses_repo_defaults(
     project_folder: Path,
 ) -> None:
-    """No .env or variables: repo folders, cases/ and traces/ (need not exist yet), Foundry fast, LangSmith off."""
+    """No .env or variables: repo folders, cases/ and traces/ (need not exist yet), Foundry fast, LangSmith off, no fault."""
     settings = Settings()
 
     assert settings.model_dump() == {
@@ -26,6 +26,7 @@ def test_settings_without_overrides_uses_repo_defaults(
         "langsmith_tracing": False,
         "langsmith_api_key": None,
         "langsmith_project": "mi-underwriting",
+        "fault": None,
     }
 
 
@@ -80,6 +81,16 @@ def test_settings_langsmith_tracing_without_key_raises_validation_error(
 ) -> None:
     """LANGSMITH_TRACING=true with no LANGSMITH_API_KEY fails at startup, not mid-run."""
     monkeypatch.setenv("LANGSMITH_TRACING", "true")
+
+    with pytest.raises(ValidationError):
+        Settings()
+
+
+def test_settings_malformed_fault_raises_validation_error(
+    project_folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FAULT=bogus isn't stage:kind:frequency, so loading settings fails at startup."""
+    monkeypatch.setenv("FAULT", "bogus")
 
     with pytest.raises(ValidationError):
         Settings()
