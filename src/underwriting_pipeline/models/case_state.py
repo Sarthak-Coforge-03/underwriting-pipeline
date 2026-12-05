@@ -20,8 +20,8 @@ CaseStatus = Literal["in_progress", "completed", "escalated"]
 class CaseState(BaseModel):
     """One case's record as it moves through the graph; each step reads what it needs and adds its part.
 
-    Not frozen, because LangGraph merges each node's update into it. extra="forbid",
-    so a node writing a misspelled field fails instead of being silently ignored.
+    Not frozen, because LangGraph merges each node's update into it. extra="forbid" only
+    guards direct construction; LangGraph silently drops a node's misspelled update key.
 
     Attributes:
         case_id: the case's ID, e.g. "MI-003".
