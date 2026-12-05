@@ -32,10 +32,19 @@ from underwriting_pipeline.submissions.models import Submission
 from underwriting_pipeline.telemetry.langsmith import build_run_config
 from underwriting_pipeline.telemetry.otel import CASE_SPAN_NAME
 
+# Each step that can give up, and where the case goes next if it doesn't.
+NEXT_NODE_BY_STEP_NODE = {
+    INTAKE_NODE: FETCH_RECORDS_NODE,
+    FETCH_RECORDS_NODE: ENRICHMENT_NODE,
+    ENRICHMENT_NODE: RISK_SCORING_NODE,
+    RISK_SCORING_NODE: RECOMMENDATION_NODE,
+    RECOMMENDATION_NODE: DECISION_CHECK_NODE,
+}
+
 
 def build_graph() -> CompiledStateGraph:
     """Wire intake → fetch_records → enrichment → risk_scoring → recommendation →
-    decision_check → finalize; a risk_scoring that gives up goes to escalate → finalize.
+    decision_check → finalize; any step that gives up goes to escalate → finalize.
 
     Returns:
         The compiled graph; invoke it with a CaseState and a PipelineContext.
@@ -50,15 +59,12 @@ def build_graph() -> CompiledStateGraph:
     graph.add_node(ESCALATE_NODE, escalate_node)
     graph.add_node(FINALIZE_NODE, finalize_node)
     graph.add_edge(START, INTAKE_NODE)
-    graph.add_edge(INTAKE_NODE, FETCH_RECORDS_NODE)
-    graph.add_edge(FETCH_RECORDS_NODE, ENRICHMENT_NODE)
-    graph.add_edge(ENRICHMENT_NODE, RISK_SCORING_NODE)
-    graph.add_conditional_edges(
-        RISK_SCORING_NODE,
-        route_on_status,
-        {CONTINUE_ROUTE: RECOMMENDATION_NODE, ESCALATE_ROUTE: ESCALATE_NODE},
-    )
-    graph.add_edge(RECOMMENDATION_NODE, DECISION_CHECK_NODE)
+    for step_node, next_node in NEXT_NODE_BY_STEP_NODE.items():
+        graph.add_conditional_edges(
+            step_node,
+            route_on_status,
+            {CONTINUE_ROUTE: next_node, ESCALATE_ROUTE: ESCALATE_NODE},
+        )
     graph.add_edge(ESCALATE_NODE, FINALIZE_NODE)
     graph.add_edge(DECISION_CHECK_NODE, FINALIZE_NODE)
     graph.add_edge(FINALIZE_NODE, END)

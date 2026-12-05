@@ -5,8 +5,10 @@ Kept as its own node so the lookup can later become a tool call without touching
 
 from langgraph.runtime import Runtime
 
+from underwriting_pipeline.data_access.errors import RecordNotFound
 from underwriting_pipeline.graph.context import PipelineContext
 from underwriting_pipeline.graph.errors import MissingBorrowerId
+from underwriting_pipeline.graph.escalation import build_escalation_update
 from underwriting_pipeline.graph.nodes import FETCH_RECORDS_NODE
 from underwriting_pipeline.graph.state_access import require_applicant
 from underwriting_pipeline.models.case_state import CaseState
@@ -22,15 +24,20 @@ def fetch_records_node(
         runtime: LangGraph's runtime; runtime.context holds the records service.
 
     Returns:
-        {"borrower_records": the borrower's BorrowerRecords}.
-
-    Raises:
-        MissingBorrowerId: if intake found no borrower_id.
-        RecordNotFound: if any of the three records is missing.
+        {"borrower_records": the borrower's BorrowerRecords}, or build_escalation_update's
+        escalated update, with no attempts, if the borrower_id or a record is missing.
+        Not retried: reading the same missing data again gives the same answer.
     """
     borrower_id_evidence = require_applicant(state).details.borrower_id
     if borrower_id_evidence is None:
-        raise MissingBorrowerId(FETCH_RECORDS_NODE)
+        return build_escalation_update(
+            FETCH_RECORDS_NODE, [], MissingBorrowerId(FETCH_RECORDS_NODE)
+        )
     records_service = runtime.context.borrower_records_service
-    borrower_records = records_service.get_borrower_records(borrower_id_evidence.value)
+    try:
+        borrower_records = records_service.get_borrower_records(
+            borrower_id_evidence.value
+        )
+    except RecordNotFound as error:
+        return build_escalation_update(FETCH_RECORDS_NODE, [], error)
     return {"borrower_records": borrower_records}

@@ -15,7 +15,6 @@ AttemptOutcome = Literal[
     "record_not_found",
     "missing_input",
 ]
-FIRST_ATTEMPT_NUMBER = 1
 
 
 class AttemptRecord(BaseModel):

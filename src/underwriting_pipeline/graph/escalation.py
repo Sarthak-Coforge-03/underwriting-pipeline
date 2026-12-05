@@ -21,25 +21,41 @@ def build_escalation_update(
 
     Args:
         stage: the step that failed, e.g. "risk_scoring".
-        attempt_records: every attempt it made, all failed.
+        attempt_records: this step's own attempts in this run, all failed; empty for a
+            code step. The attempts reducer appends them to the case's earlier records.
         error: the last attempt's error.
 
     Returns:
         {"attempts": attempt_records, "status": "escalated", "failed_stage": stage,
-        "failure_reason": e.g. "risk_scoring failed after 3 attempts: timeout"}.
+        "failure_reason": e.g. "risk_scoring failed after 3 attempts: timeout", or
+        "fetch_records failed: record_not_found" when there were no attempts}.
     """
-    attempt_count = len(attempt_records)
-    attempt_word = "attempt" if attempt_count == 1 else "attempts"
-    failure_reason = (
-        f"{stage} failed after {attempt_count} {attempt_word}: "
-        f"{describe_failure(error)}"
-    )
     return {
         "attempts": attempt_records,
         "status": ESCALATED_STATUS,
         "failed_stage": stage,
-        "failure_reason": failure_reason,
+        "failure_reason": _describe_escalation(stage, len(attempt_records), error),
     }
+
+
+def _describe_escalation(stage: str, attempt_count: int, error: Exception) -> str:
+    """One line saying which step gave up, after how many tries, and why.
+
+    Args:
+        stage: the step that failed, e.g. "risk_scoring".
+        attempt_count: how many attempts it made; 0 for a code step like fetch_records.
+        error: the last error.
+
+    Returns:
+        e.g. "risk_scoring failed after 1 attempt: rejected", or
+        "fetch_records failed: missing_input" when attempt_count is 0.
+    """
+    outcome = describe_failure(error)
+    # A code step makes no attempts, and "after 0 attempts" would read as a bug.
+    if attempt_count == 0:
+        return f"{stage} failed: {outcome}"
+    attempt_word = "attempt" if attempt_count == 1 else "attempts"
+    return f"{stage} failed after {attempt_count} {attempt_word}: {outcome}"
 
 
 def route_on_status(state: CaseState) -> Route:

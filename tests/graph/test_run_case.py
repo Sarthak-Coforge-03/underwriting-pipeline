@@ -2,7 +2,9 @@ import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pytest
 from opentelemetry.trace import NoOpTracer, Tracer
+from pydantic import BaseModel
 
 from tests.fakes import RecordingSleep, ScriptedLlmAdapter, TickingClock
 from tests.samples import (
@@ -24,13 +26,17 @@ from underwriting_pipeline.telemetry.otel import TRACER_NAME, build_tracer_provi
 
 RUN_STARTED_AT = datetime(2026, 11, 20, 9, 0, 0, tzinfo=UTC)
 CLOCK_STEP = timedelta(seconds=1)
-NO_SIGNALS = RiskSignalFindings(signals=[])
+MI003_BLOCKERS = [
+    "credit_score is in the refer zone",
+    "dti is in the refer zone",
+    "F2: document pending: Gift letter",
+]
 
 
 def _run_mi003_case(
     tracer: Tracer,
     outcome: Outcome = "refer",
-    risk_scoring_reply: RiskSignalFindings | Exception = NO_SIGNALS,
+    failure_by_output_model: dict[type[BaseModel], Exception] | None = None,
     sleep: RecordingSleep | None = None,
 ) -> CaseState:
     """Run MI-003 through the graph with scripted LLM replies and B-1003's in-memory records.
@@ -38,24 +44,26 @@ def _run_mi003_case(
     Args:
         tracer: where the run's spans go; NoOpTracer() when a test doesn't read them.
         outcome: the outcome the scripted recommendation proposes; default "refer".
-        risk_scoring_reply: risk scoring's reply, or an error it raises on every call;
-            default no signals.
+        failure_by_output_model: errors that replace a stage's reply, raised on every
+            call, e.g. {RiskSignalFindings: LlmTimeout(...)}; default none.
         sleep: records the waits between retries; a fresh one if not given.
 
     Returns:
         The final CaseState.
     """
-    llm = ScriptedLlmAdapter(
-        {
-            IntakeExtraction: build_mi003_extraction(build_mi003_details()),
-            EnrichmentFindings: EnrichmentFindings(discrepancies=[], new_data=[]),
-            RiskSignalFindings: risk_scoring_reply,
-            RecommendationFindings: RecommendationFindings(
-                outcome=outcome,
-                reasons=["Credit score 684 is in the refer zone (620–699)"],
-            ),
-        }
-    )
+    reply_by_output_model: dict[type[BaseModel], BaseModel | Exception] = {
+        IntakeExtraction: build_mi003_extraction(build_mi003_details()),
+        EnrichmentFindings: EnrichmentFindings(discrepancies=[], new_data=[]),
+        RiskSignalFindings: RiskSignalFindings(signals=[]),
+        RecommendationFindings: RecommendationFindings(
+            outcome=outcome,
+            reasons=["Credit score 684 is in the refer zone (620–699)"],
+        ),
+    }
+    if failure_by_output_model is not None:
+        for output_model, error in failure_by_output_model.items():
+            reply_by_output_model[output_model] = error
+    llm = ScriptedLlmAdapter(reply_by_output_model)
     if sleep is None:
         sleep = RecordingSleep()
     context = PipelineContext(
@@ -138,7 +146,9 @@ def test_run_case_risk_scoring_timeouts_escalate_to_code_refer() -> None:
 
     final_state = _run_mi003_case(
         NoOpTracer(),
-        risk_scoring_reply=LlmTimeout("risk_scoring", "timed out after 60s"),
+        failure_by_output_model={
+            RiskSignalFindings: LlmTimeout("risk_scoring", "timed out after 60s")
+        },
         sleep=sleep,
     )
 
@@ -174,7 +184,9 @@ def test_run_case_risk_scoring_rejected_escalates_after_one_attempt() -> None:
 
     final_state = _run_mi003_case(
         NoOpTracer(),
-        risk_scoring_reply=LlmRequestRejected("risk_scoring", "400 bad request"),
+        failure_by_output_model={
+            RiskSignalFindings: LlmRequestRejected("risk_scoring", "400 bad request")
+        },
         sleep=sleep,
     )
 
@@ -193,6 +205,64 @@ def test_run_case_risk_scoring_rejected_escalates_after_one_attempt() -> None:
         "risk_scoring_outcomes": ["rejected"],
         "waits": [],
     }
+
+
+@pytest.mark.parametrize(
+    ("failing_output_model", "expected_escalation"),
+    [
+        pytest.param(
+            IntakeExtraction,
+            {
+                "failed_stage": "intake",
+                "attempt_stages": ["intake", "intake", "intake"],
+                "reasons": ["intake failed after 3 attempts: timeout"],
+            },
+            id="intake",
+        ),
+        pytest.param(
+            EnrichmentFindings,
+            {
+                "failed_stage": "enrichment",
+                "attempt_stages": ["intake", "enrichment", "enrichment", "enrichment"],
+                "reasons": ["enrichment failed after 3 attempts: timeout"],
+            },
+            id="enrichment",
+        ),
+        pytest.param(
+            RecommendationFindings,
+            {
+                "failed_stage": "recommendation",
+                "attempt_stages": [
+                    "intake",
+                    "enrichment",
+                    "risk_scoring",
+                    "recommendation",
+                    "recommendation",
+                    "recommendation",
+                ],
+                "reasons": ["recommendation failed after 3 attempts: timeout"]
+                + MI003_BLOCKERS,
+            },
+            id="recommendation_with_blockers",
+        ),
+    ],
+)
+def test_run_case_any_agent_timing_out_escalates_at_that_stage(
+    failing_output_model: type[BaseModel], expected_escalation: dict[str, object]
+) -> None:
+    """Each agent retries 3 times then escalates; once risk is known the REFER also lists the blockers."""
+    final_state = _run_mi003_case(
+        NoOpTracer(),
+        failure_by_output_model={
+            failing_output_model: LlmTimeout("stage", "timed out after 60s")
+        },
+    )
+
+    assert {
+        "failed_stage": final_state.failed_stage,
+        "attempt_stages": [attempt.stage for attempt in final_state.attempts],
+        "reasons": final_state.decision.reasons,
+    } == expected_escalation
 
 
 def test_run_case_mi003_records_one_attempt_per_agent_in_order() -> None:
