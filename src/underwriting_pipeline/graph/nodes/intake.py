@@ -5,6 +5,7 @@ from langgraph.runtime import Runtime
 from underwriting_pipeline.agents.intake import intake_agent
 from underwriting_pipeline.graph.context import PipelineContext
 from underwriting_pipeline.graph.nodes import INTAKE_NODE
+from underwriting_pipeline.models.attempt import FIRST_ATTEMPT_NUMBER
 from underwriting_pipeline.models.case_state import CaseState
 from underwriting_pipeline.telemetry.attempt_record import build_attempt_record
 from underwriting_pipeline.telemetry.otel import (
@@ -40,6 +41,7 @@ def intake_node(
         attempt_record = build_attempt_record(
             case_id=state.case_id,
             stage=INTAKE_NODE,
+            attempt_number=FIRST_ATTEMPT_NUMBER,
             started_at=started_at,
             finished_at=finished_at,
             agent_input={"report_text": state.report_text},

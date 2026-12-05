@@ -105,9 +105,16 @@ def set_attempt_attributes(stage_span: Span, attempt_record: AttemptRecord) -> N
         None.
 
     Side effects:
-        Sets model, input_tokens, output_tokens, cost_usd and duration_ms on the span.
+        Sets attempt_number, outcome, input_tokens, output_tokens, cost_usd and
+        duration_ms on the span, plus model and error when they're set.
     """
-    stage_span.set_attribute("model", attempt_record.model)
+    stage_span.set_attribute("attempt_number", attempt_record.attempt_number)
+    stage_span.set_attribute("outcome", attempt_record.outcome)
+    # OpenTelemetry attributes can't be None, so absent values are left off the span.
+    if attempt_record.model is not None:
+        stage_span.set_attribute("model", attempt_record.model)
+    if attempt_record.error is not None:
+        stage_span.set_attribute("error", attempt_record.error)
     stage_span.set_attribute("input_tokens", attempt_record.input_tokens)
     stage_span.set_attribute("output_tokens", attempt_record.output_tokens)
     stage_span.set_attribute("cost_usd", attempt_record.cost_usd)

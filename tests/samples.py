@@ -324,6 +324,9 @@ def build_mi003_attempts() -> list[AttemptRecord]:
     intake_attempt = AttemptRecord(
         case_id="MI-003",
         stage="intake",
+        attempt_number=1,
+        outcome="ok",
+        error=None,
         started_at=datetime(2026, 11, 20, 9, 0, 0, tzinfo=UTC),
         duration_ms=1500,
         agent_input={"report_text": "Hi team, ..."},
@@ -336,6 +339,9 @@ def build_mi003_attempts() -> list[AttemptRecord]:
     enrichment_attempt = AttemptRecord(
         case_id="MI-003",
         stage="enrichment",
+        attempt_number=1,
+        outcome="ok",
+        error=None,
         started_at=datetime(2026, 11, 20, 9, 0, 2, tzinfo=UTC),
         duration_ms=2000,
         agent_input={"applicant_details": {"borrower_id": "B-1003"}},

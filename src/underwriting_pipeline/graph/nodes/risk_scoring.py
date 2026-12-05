@@ -9,6 +9,7 @@ from underwriting_pipeline.graph.state_access import (
     require_applicant,
     require_enrichment,
 )
+from underwriting_pipeline.models.attempt import FIRST_ATTEMPT_NUMBER
 from underwriting_pipeline.models.case_state import CaseState
 from underwriting_pipeline.telemetry.attempt_record import build_attempt_record
 from underwriting_pipeline.telemetry.otel import (
@@ -46,6 +47,7 @@ def risk_scoring_node(
         attempt_record = build_attempt_record(
             case_id=state.case_id,
             stage=RISK_SCORING_NODE,
+            attempt_number=FIRST_ATTEMPT_NUMBER,
             started_at=started_at,
             finished_at=finished_at,
             agent_input={

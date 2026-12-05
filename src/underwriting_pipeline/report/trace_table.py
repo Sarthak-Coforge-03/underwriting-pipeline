@@ -14,7 +14,9 @@ from underwriting_pipeline.report.text_table import (
 
 # Columns in display order, each header with its width in characters.
 COLUMN_WIDTH_BY_HEADER = {
-    "STAGE": 12,
+    "STAGE": 14,
+    "ATTEMPT": 7,
+    "OUTCOME": 16,
     "DURATION_MS": 11,
     "MODEL": 22,
     "IN_TOKENS": 9,
@@ -49,15 +51,18 @@ def _build_attempt_cells(attempt: AttemptRecord) -> list[str]:
     """Turn one trace record into its row's cells, in COLUMN_WIDTH_BY_HEADER order.
 
     Args:
-        attempt: one agent step's trace record.
+        attempt: one agent attempt's trace record.
 
     Returns:
-        Eight strings: stage, duration, model, tokens in/out, cost, input and output summaries.
+        Ten strings: stage, attempt, outcome, duration, model ("" if the attempt failed),
+        tokens in/out, cost, input and output summaries.
     """
     return [
         attempt.stage,
+        str(attempt.attempt_number),
+        attempt.outcome,
         str(attempt.duration_ms),
-        attempt.model,
+        attempt.model or "",
         str(attempt.input_tokens),
         str(attempt.output_tokens),
         format_cost(attempt.cost_usd),
@@ -73,11 +78,14 @@ def _build_total_cells(attempts: list[AttemptRecord]) -> list[str]:
         attempts: the case's trace records.
 
     Returns:
-        Eight strings in COLUMN_WIDTH_BY_HEADER order; model, input and output are empty.
+        Ten strings in COLUMN_WIDTH_BY_HEADER order; attempt, outcome, model, input
+        and output are empty.
     """
     totals = sum_attempts(attempts)
     return [
         TOTAL_LABEL,
+        "",
+        "",
         str(totals.duration_ms),
         "",
         str(totals.input_tokens),
