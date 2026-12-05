@@ -29,6 +29,7 @@ from underwriting_pipeline.models.evidence import (
     PropertyTypeEvidence,
     TextEvidence,
 )
+from underwriting_pipeline.models.risk import Risk, RiskMetrics, RiskSignalFinding
 from underwriting_pipeline.records.models import (
     BorrowerRecords,
     CreditAccount,
@@ -44,6 +45,8 @@ from underwriting_pipeline.records.services import (
     EmploymentService,
     ValuationService,
 )
+from underwriting_pipeline.rules.risk_zones import place_risk_zones
+from underwriting_pipeline.rules.scorecard import score_risk
 
 REPORT_TEXT_MI003 = """Hi team,
 
@@ -251,6 +254,41 @@ def build_mi003_enrichment() -> Enrichment:
         verified=collect_verified_figures(build_b1003_records()),
         discrepancies=[income_discrepancy],
         new_data=[inquiries_item],
+    )
+
+
+def build_mi003_risk() -> Risk:
+    """MI-003 as risk scoring returns it, built with the real zone and scorecard rules.
+
+    Returns:
+        Risk: metrics (684, 47.0, 94.0, None), zones refer/refer/approve/approve, signals
+        income_overstated (D1) and pending_document (F2): 40 + 20 = 60, high.
+    """
+    metrics = RiskMetrics(
+        credit_score=684,
+        dti_percent=47.0,
+        ltv_percent=94.0,
+        years_since_bankruptcy=None,
+    )
+    signals = [
+        RiskSignalFinding(
+            signal_type="income_overstated",
+            cited_item_ids=["D1"],
+            reason="Stated 120,000 a year against an employer-confirmed 92,000.",
+        ),
+        RiskSignalFinding(
+            signal_type="pending_document",
+            cited_item_ids=["F2"],
+            reason="The gift letter for the down payment hasn't arrived.",
+        ),
+    ]
+    zones = place_risk_zones(metrics)
+    signal_types = [signal.signal_type for signal in signals]
+    return Risk(
+        metrics=metrics,
+        zones=zones,
+        signals=signals,
+        scorecard=score_risk(zones, signal_types),
     )
 
 

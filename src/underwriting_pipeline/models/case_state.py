@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from underwriting_pipeline.models.applicant import Applicant
 from underwriting_pipeline.models.attempt import AttemptRecord
+from underwriting_pipeline.models.decision import Decision
 from underwriting_pipeline.models.enrichment import Enrichment
 from underwriting_pipeline.models.risk import Risk
 from underwriting_pipeline.records.models import BorrowerRecords
@@ -19,8 +20,8 @@ CaseStatus = Literal["in_progress", "completed", "escalated"]
 class CaseState(BaseModel):
     """One case's record as it moves through the graph; each step reads what it needs and adds its part.
 
-    Not frozen, because LangGraph merges each node's update into it. extra="forbid",
-    so a node writing a misspelled field fails instead of being silently ignored.
+    Not frozen, because LangGraph merges each node's update into it. extra="forbid" only
+    guards direct construction; LangGraph silently drops a node's misspelled update key.
 
     Attributes:
         case_id: the case's ID, e.g. "MI-003".
@@ -32,6 +33,9 @@ class CaseState(BaseModel):
         borrower_records: the borrower's three records; None until fetch_records has run.
         enrichment: enrichment's result; None until enrichment has run.
         risk: risk scoring's result; None until risk_scoring has run.
+        decision: the outcome for the lender; None until recommendation has run.
+        approve_blockers: what the lab rules say stops an approve, set by decision_check
+            whatever the outcome, so a human handling a refer sees them; empty until then.
         attempts: one trace record per agent step, in the order they ran.
     """
 
@@ -46,6 +50,8 @@ class CaseState(BaseModel):
     borrower_records: BorrowerRecords | None = None
     enrichment: Enrichment | None = None
     risk: Risk | None = None
+    decision: Decision | None = None
+    approve_blockers: list[str] = Field(default_factory=list)
     # operator.add is LangGraph's reducer: a node returns only its new records,
     # and LangGraph appends them instead of replacing the list.
     attempts: Annotated[list[AttemptRecord], operator.add] = Field(default_factory=list)
