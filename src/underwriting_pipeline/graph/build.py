@@ -9,12 +9,14 @@ from underwriting_pipeline.graph.nodes import (
     FETCH_RECORDS_NODE,
     FINALIZE_NODE,
     INTAKE_NODE,
+    RECOMMENDATION_NODE,
     RISK_SCORING_NODE,
 )
 from underwriting_pipeline.graph.nodes.enrichment import enrichment_node
 from underwriting_pipeline.graph.nodes.fetch_records import fetch_records_node
 from underwriting_pipeline.graph.nodes.finalize import finalize_node
 from underwriting_pipeline.graph.nodes.intake import intake_node
+from underwriting_pipeline.graph.nodes.recommendation import recommendation_node
 from underwriting_pipeline.graph.nodes.risk_scoring import risk_scoring_node
 from underwriting_pipeline.models.case_state import CaseState, start_case
 from underwriting_pipeline.submissions.models import Submission
@@ -23,7 +25,8 @@ from underwriting_pipeline.telemetry.otel import CASE_SPAN_NAME
 
 
 def build_graph() -> CompiledStateGraph:
-    """Wire the nodes in order: intake → fetch_records → enrichment → risk_scoring → finalize.
+    """Wire the nodes in order: intake → fetch_records → enrichment → risk_scoring →
+    recommendation → finalize.
 
     Returns:
         The compiled graph; invoke it with a CaseState and a PipelineContext.
@@ -33,12 +36,14 @@ def build_graph() -> CompiledStateGraph:
     graph.add_node(FETCH_RECORDS_NODE, fetch_records_node)
     graph.add_node(ENRICHMENT_NODE, enrichment_node)
     graph.add_node(RISK_SCORING_NODE, risk_scoring_node)
+    graph.add_node(RECOMMENDATION_NODE, recommendation_node)
     graph.add_node(FINALIZE_NODE, finalize_node)
     graph.add_edge(START, INTAKE_NODE)
     graph.add_edge(INTAKE_NODE, FETCH_RECORDS_NODE)
     graph.add_edge(FETCH_RECORDS_NODE, ENRICHMENT_NODE)
     graph.add_edge(ENRICHMENT_NODE, RISK_SCORING_NODE)
-    graph.add_edge(RISK_SCORING_NODE, FINALIZE_NODE)
+    graph.add_edge(RISK_SCORING_NODE, RECOMMENDATION_NODE)
+    graph.add_edge(RECOMMENDATION_NODE, FINALIZE_NODE)
     graph.add_edge(FINALIZE_NODE, END)
     return graph.compile()
 

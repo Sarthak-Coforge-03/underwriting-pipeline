@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from underwriting_pipeline.models.applicant import Applicant
 from underwriting_pipeline.models.attempt import AttemptRecord
+from underwriting_pipeline.models.decision import Decision
 from underwriting_pipeline.models.enrichment import Enrichment
 from underwriting_pipeline.models.risk import Risk
 from underwriting_pipeline.records.models import BorrowerRecords
@@ -32,6 +33,7 @@ class CaseState(BaseModel):
         borrower_records: the borrower's three records; None until fetch_records has run.
         enrichment: enrichment's result; None until enrichment has run.
         risk: risk scoring's result; None until risk_scoring has run.
+        decision: the outcome for the lender; None until recommendation has run.
         attempts: one trace record per agent step, in the order they ran.
     """
 
@@ -46,6 +48,7 @@ class CaseState(BaseModel):
     borrower_records: BorrowerRecords | None = None
     enrichment: Enrichment | None = None
     risk: Risk | None = None
+    decision: Decision | None = None
     # operator.add is LangGraph's reducer: a node returns only its new records,
     # and LangGraph appends them instead of replacing the list.
     attempts: Annotated[list[AttemptRecord], operator.add] = Field(default_factory=list)

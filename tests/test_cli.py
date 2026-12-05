@@ -18,6 +18,7 @@ from underwriting_pipeline.config import (
     Settings,
 )
 from underwriting_pipeline.models.applicant import IntakeExtraction
+from underwriting_pipeline.models.decision import RecommendationFindings
 from underwriting_pipeline.models.enrichment import EnrichmentFindings
 from underwriting_pipeline.models.risk import RiskSignalFindings
 from underwriting_pipeline.telemetry.otel import build_tracer_provider
@@ -29,7 +30,7 @@ CASE_ID_PREFIX = "MI-"
 
 
 def _build_scripted_llm(settings: Settings) -> ScriptedLlmAdapter:
-    """Stand in for build_llm_adapter: intake finds B-1003, enrichment and risk scoring find nothing.
+    """Stand in for build_llm_adapter: intake finds B-1003, no findings or signals, then a refer.
 
     Args:
         settings: the loaded settings; ignored, as the replies are fixed.
@@ -42,6 +43,10 @@ def _build_scripted_llm(settings: Settings) -> ScriptedLlmAdapter:
             IntakeExtraction: build_mi003_extraction(build_mi003_details()),
             EnrichmentFindings: EnrichmentFindings(discrepancies=[], new_data=[]),
             RiskSignalFindings: RiskSignalFindings(signals=[]),
+            RecommendationFindings: RecommendationFindings(
+                outcome="refer",
+                reasons=["Credit score 684 is in the refer zone (620–699)"],
+            ),
         }
     )
 
