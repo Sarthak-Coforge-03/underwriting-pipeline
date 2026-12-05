@@ -89,7 +89,7 @@ def test_settings_langsmith_tracing_without_key_raises_validation_error(
 def test_settings_malformed_fault_raises_validation_error(
     project_folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """FAULT=bogus isn't stage:kind:frequency, so loading settings fails at startup."""
+    """FAULT=bogus isn't stage:kind, so loading settings fails at startup."""
     monkeypatch.setenv("FAULT", "bogus")
 
     with pytest.raises(ValidationError):

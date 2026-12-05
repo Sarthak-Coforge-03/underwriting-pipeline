@@ -44,7 +44,7 @@ def format_trace_table(attempts: list[AttemptRecord]) -> str:
     for attempt in attempts:
         rows.append(_build_attempt_cells(attempt))
     total_row = _build_total_cells(attempts)
-    return format_table(COLUMN_WIDTH_BY_HEADER, rows, total_row)
+    return format_table(COLUMN_WIDTH_BY_HEADER, rows, [total_row])
 
 
 def _build_attempt_cells(attempt: AttemptRecord) -> list[str]:

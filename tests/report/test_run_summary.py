@@ -79,16 +79,39 @@ def test_run_summary_case_row_shows_decision_attempts_latency_tokens_and_cost() 
     ]
 
 
-def test_run_summary_total_row_sums_cases() -> None:
-    """MI-003 (5 s, 2 steps) + MI-001 (2 s, intake only): 3 steps, 7000 ms, 4200 / 2400, $0.1296."""
+def _build_two_cases() -> list[CaseState]:
+    """MI-001 (2 s, intake only) and MI-003 (5 s, intake and enrichment).
+
+    Returns:
+        The two finished cases, MI-001 first.
+    """
     mi003_attempts = build_mi003_attempts()
     mi001_intake_attempt = mi003_attempts[0].model_copy(update={"case_id": "MI-001"})
-    cases = [
+    return [
         _build_finished_case("MI-001", [mi001_intake_attempt], timedelta(seconds=2)),
         _build_finished_case("MI-003", mi003_attempts, timedelta(seconds=5)),
     ]
 
-    run_summary = format_run_summary(cases)
+
+def test_run_summary_total_row_sums_cases() -> None:
+    """MI-003 (5 s, 2 attempts) + MI-001 (2 s, 1): 3 attempts, 7000 ms, 4200 / 2400, $0.1296."""
+    run_summary = format_run_summary(_build_two_cases())
 
     total_line = _find_line_starting_with(run_summary, "TOTAL")
     assert total_line.split() == ["TOTAL", "3", "7000", "4200", "2400", "0.1296"]
+
+
+def test_run_summary_average_row_divides_total_by_case_count() -> None:
+    """The same two cases average 1.5 attempts, 3500 ms, 2100 / 1200 tokens, $0.0648."""
+    run_summary = format_run_summary(_build_two_cases())
+
+    average_line = _find_line_starting_with(run_summary, "AVERAGE")
+    assert average_line.split() == ["AVERAGE", "1.5", "3500", "2100", "1200", "0.0648"]
+
+
+def test_run_summary_ends_with_per_thousand_cases_projection() -> None:
+    """An average of $0.0648 and 3500 ms projects to $64.80 and 0.97 h per 1,000 cases."""
+    run_summary = format_run_summary(_build_two_cases())
+
+    last_line = run_summary.splitlines()[-1]
+    assert last_line == "Per 1,000 cases: $64.80, 0.97 h run one after another"
