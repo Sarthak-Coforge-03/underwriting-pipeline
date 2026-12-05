@@ -2,6 +2,7 @@
 
 from underwriting_pipeline.models.applicant import Applicant
 from underwriting_pipeline.models.case_state import CaseState
+from underwriting_pipeline.models.enrichment import Enrichment
 from underwriting_pipeline.records.models import BorrowerRecords
 
 
@@ -39,3 +40,20 @@ def require_borrower_records(state: CaseState) -> BorrowerRecords:
             f"{state.case_id}: no borrower records; fetch_records must run first"
         )
     return state.borrower_records
+
+
+def require_enrichment(state: CaseState) -> Enrichment:
+    """Return enrichment's result, which risk scoring depends on.
+
+    Args:
+        state: the case so far.
+
+    Returns:
+        The stored Enrichment.
+
+    Raises:
+        ValueError: if enrichment hasn't stored one; the graph order prevents this.
+    """
+    if state.enrichment is None:
+        raise ValueError(f"{state.case_id}: no enrichment; enrichment must run first")
+    return state.enrichment

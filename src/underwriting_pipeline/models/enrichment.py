@@ -26,6 +26,8 @@ class VerifiedFigures(BaseModel):
         current_employer: the current employer's name.
         months_at_current_employer: whole months from start date to the verification date.
         estimated_property_value: the valuation's estimate, in dollars.
+        years_since_bankruptcy: whole years from the most recent bankruptcy or
+            foreclosure to the credit report's date; None if there is none.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -36,6 +38,7 @@ class VerifiedFigures(BaseModel):
     current_employer: str
     months_at_current_employer: int
     estimated_property_value: int
+    years_since_bankruptcy: int | None
 
 
 class DiscrepancyFinding(BaseModel):

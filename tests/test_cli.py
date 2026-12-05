@@ -19,6 +19,7 @@ from underwriting_pipeline.config import (
 )
 from underwriting_pipeline.models.applicant import IntakeExtraction
 from underwriting_pipeline.models.enrichment import EnrichmentFindings
+from underwriting_pipeline.models.risk import RiskSignalFindings
 from underwriting_pipeline.telemetry.otel import build_tracer_provider
 
 CASE_IDS = ["MI-001", "MI-003"]
@@ -28,7 +29,7 @@ CASE_ID_PREFIX = "MI-"
 
 
 def _build_scripted_llm(settings: Settings) -> ScriptedLlmAdapter:
-    """Stand in for build_llm_adapter: intake finds B-1003, enrichment finds nothing new.
+    """Stand in for build_llm_adapter: intake finds B-1003, enrichment and risk scoring find nothing.
 
     Args:
         settings: the loaded settings; ignored, as the replies are fixed.
@@ -40,6 +41,7 @@ def _build_scripted_llm(settings: Settings) -> ScriptedLlmAdapter:
         {
             IntakeExtraction: build_mi003_extraction(build_mi003_details()),
             EnrichmentFindings: EnrichmentFindings(discrepancies=[], new_data=[]),
+            RiskSignalFindings: RiskSignalFindings(signals=[]),
         }
     )
 
