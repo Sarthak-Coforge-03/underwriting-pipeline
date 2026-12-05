@@ -2,7 +2,10 @@
 
 Mortgage insurance underwriting pipeline (Python 3.12, managed with [uv](https://docs.astral.sh/uv/)).
 
-Development runs in Docker: tests, linting and builds run inside the `dev` container, which has your local code mounted at `/app`. Edits you make on your machine show up in the container straight away; no rebuild is needed for code changes.
+Everything runs in Docker, through two separate compose services:
+
+- **`dev`** (profile `dev`): tests, linting and builds. Your local code is mounted at `/app`, so edits on your machine show up in the container straight away; no rebuild is needed for code changes. Runs from here write `cases/` and `traces/` into your working folder.
+- **`pipeline`** (profile `run`): real runs. The code and input data are baked into a slim image (no tests, no bind mount), and case and trace records go to named Docker volumes. See [Real runs](#real-runs-pipeline-service).
 
 ## Prerequisites
 
@@ -41,7 +44,7 @@ cp .env.example .env   # then edit .env; it's git-ignored, never commit it
 
 An input folder that doesn't exist stops the app at startup with an error naming the variable; the output folders (`CASES_DIR`, `TRACES_DIR`) are created on the first run.
 
-The container sees `.env` through the code mount at `/app`; it is never copied into the image (`.dockerignore`). After editing `.env`, the next `exec` or `run` picks it up, with no rebuild needed.
+The `dev` container sees `.env` through the code mount at `/app`; the `pipeline` container gets its values as environment variables (`env_file` in `compose.yaml`). Neither copies it into an image (`.dockerignore`), and after editing `.env` the next `exec` or `run` picks it up, with no rebuild needed.
 
 ## Start and stop
 
@@ -103,6 +106,33 @@ docker compose --profile dev exec dev bash
 docker compose --profile dev run --rm dev uv run pytest
 ```
 
+## Real runs (pipeline service)
+
+The `pipeline` service runs the CLI from a runtime image: the code is copied in at build time, so **rebuild after every code change**. Every run calls Claude, so it costs money and needs the Foundry values in `.env`. Case records and trace records go to two named volumes, `underwriting-cases` and `underwriting-traces`, which outlive the container and are separate from the `dev` container's `cases/` and `traces/` folders.
+
+```bash
+# Build the runtime image (first time, and after code or dependency changes)
+docker compose --profile run build pipeline
+
+# Run every case, then print the cost and latency summary (the default command)
+docker compose --profile run run --rm pipeline
+
+# Run one case: arguments after the service name go to the CLI
+docker compose --profile run run --rm pipeline run MI-003
+
+# Failure demo: MI-003's risk scoring times out 3 times and escalates; exit code still 0.
+# It overwrites MI-003's records in the volumes.
+docker compose --profile run run --rm -e FAULT=risk_scoring:timeout:always@MI-003 pipeline
+
+# Read a saved record from a volume
+docker compose --profile run run --rm --entrypoint cat pipeline /app/cases/MI-003.json
+docker compose --profile run run --rm --entrypoint cat pipeline /app/traces/MI-003.jsonl
+
+# List the volumes, or delete them to clear all saved runs
+docker volume ls
+docker volume rm underwriting-cases underwriting-traces
+```
+
 ## Adding or changing dependencies
 
 The container installs exactly what is in `uv.lock`. To change dependencies:
@@ -111,6 +141,7 @@ The container installs exactly what is in `uv.lock`. To change dependencies:
 uv add <package>                            # on your machine: updates pyproject.toml and uv.lock
 docker compose --profile dev build          # rebuild the image with the new lock file
 docker compose --profile dev up -d          # restart the container on the new image
+docker compose --profile run build pipeline # rebuild the runtime image too
 ```
 
 ## Cleaning up
@@ -121,11 +152,16 @@ docker compose --profile dev down --rmi local
 
 # Rebuild from scratch, ignoring Docker's layer cache
 docker compose --profile dev build --no-cache
+
+# Delete the runtime image; its volumes stay until removed with `docker volume rm`
+docker image rm underwriting-pipeline:runtime
 ```
 
 ## Troubleshooting
 
-- **`no service selected` or nothing starts**: the `dev` service only starts with `--profile dev` (or `COMPOSE_PROFILES=dev`).
+- **`no service selected` or nothing starts**: the `dev` service only starts with `--profile dev` (or `COMPOSE_PROFILES=dev`), and `pipeline` only with `--profile run`.
+- **A real run doesn't reflect a code change**: the `pipeline` image holds a copy of the code; rebuild it with `docker compose --profile run build pipeline`.
+- **`env file .env not found`** from the `pipeline` service: create `.env` from `.env.example` first (see Configuration).
 - **A new dependency isn't found**: rebuild the image (see above). Code changes don't need a rebuild; dependency changes do.
 - **`Cannot connect to the Docker daemon` / `500 Internal Server Error`**: Docker Desktop isn't running, or hasn't finished starting.
 - **Plain `pytest` reports some tests as "deselected"**: that's by design. Tests marked `slow` call the real API, so plain `pytest` deselects them (`addopts` in `pyproject.toml`).

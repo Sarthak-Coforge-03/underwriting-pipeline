@@ -10,3 +10,7 @@ DS_Store
 .env
 CLAUDE.local.md
 *.local.md
+# Run output from the host; real runs write to named volumes instead.
+cases
+traces
+run-all.txt
