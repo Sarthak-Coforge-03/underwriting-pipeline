@@ -5,9 +5,21 @@ Mirrors data/submissions/MI-003.txt and data/mock/*/B-1003.json, so tests never 
 
 from datetime import UTC, date, datetime
 
+from underwriting_pipeline.checks.verified_figures import collect_verified_figures
 from underwriting_pipeline.data_access.repositories.in_memory import InMemoryRepository
-from underwriting_pipeline.models.applicant import ApplicantDetails, IntakeExtraction
+from underwriting_pipeline.models.applicant import (
+    Applicant,
+    ApplicantDetails,
+    IntakeExtraction,
+    IntakeFlag,
+    IntakeFlags,
+)
 from underwriting_pipeline.models.attempt import AttemptRecord
+from underwriting_pipeline.models.enrichment import (
+    Discrepancy,
+    Enrichment,
+    NewDataItem,
+)
 from underwriting_pipeline.models.evidence import (
     DownPaymentSourceEvidence,
     DurationEvidence,
@@ -189,6 +201,56 @@ def build_b1003_records() -> BorrowerRecords:
         credit_report=credit_report,
         employment_record=employment_record,
         property_valuation=property_valuation,
+    )
+
+
+def build_mi003_applicant() -> Applicant:
+    """MI-003 as intake returns it: every field, plus F1 (the tenure conflict) and F2 (the gift letter).
+
+    Returns:
+        Applicant with build_mi003_details(), no missing fields, conflict F1, pending F2.
+    """
+    flags = IntakeFlags(
+        missing_required_fields=[],
+        conflicts=[
+            IntakeFlag(
+                item_id="F1",
+                description="Says 4 years at Northwind Logistics but also that Jordan "
+                "switched jobs in August.",
+            )
+        ],
+        pending_documents=[IntakeFlag(item_id="F2", description="Gift letter")],
+    )
+    return Applicant(details=build_mi003_details(), flags=flags)
+
+
+def build_mi003_enrichment() -> Enrichment:
+    """MI-003 as enrichment returns it: B-1003's verified figures, D1 (income) and N1 (inquiries).
+
+    Returns:
+        Enrichment with D1 income 120,000 vs 92,000 and N1 two October 2026 inquiries.
+    """
+    income_discrepancy = Discrepancy(
+        item_id="D1",
+        field_name="stated_annual_income",
+        report_value="120,000 per year",
+        record_value="92,000 per year",
+        severity="high",
+        affects="dti",
+        explanation="Stated income is about 30% above the employer-confirmed salary.",
+    )
+    inquiries_item = NewDataItem(
+        item_id="N1",
+        source="credit_report",
+        description="Hard inquiries from Lakeside Auto Credit (2026-10-08) and Metro "
+        "Furniture Finance (2026-10-21).",
+        severity="medium",
+        affects="credit_score",
+    )
+    return Enrichment(
+        verified=collect_verified_figures(build_b1003_records()),
+        discrepancies=[income_discrepancy],
+        new_data=[inquiries_item],
     )
 
 

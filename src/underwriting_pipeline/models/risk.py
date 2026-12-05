@@ -104,3 +104,21 @@ class RiskScorecard(BaseModel):
     signal_points: int
     score: int
     tier: RiskTier
+
+
+class Risk(BaseModel):
+    """risk_scoring_agent's result: code's numbers, Claude's cited signals, and code's score.
+
+    Attributes:
+        metrics: the four factor values, computed by code.
+        zones: each factor's lab-rule zone, placed by code.
+        signals: Claude's signals, each citing open items that exist.
+        scorecard: the points, score and tier, added up by code.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    metrics: RiskMetrics
+    zones: RiskZones
+    signals: list[RiskSignalFinding]
+    scorecard: RiskScorecard
