@@ -4,7 +4,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, JsonValue
 
-from underwriting_pipeline.data_access.errors import RecordNotFound
+from underwriting_pipeline.data_access.errors import InvalidRecordId, RecordNotFound
 from underwriting_pipeline.graph.errors import MissingBorrowerId
 from underwriting_pipeline.llm.errors import (
     InvalidAgentOutput,
@@ -28,6 +28,7 @@ OUTCOME_BY_ERROR_TYPE: dict[type[Exception], AttemptOutcome] = {
     RecordNotFound: "record_not_found",
     MissingRiskInput: "missing_input",
     MissingBorrowerId: "missing_input",
+    InvalidRecordId: "invalid_input",
 }
 
 

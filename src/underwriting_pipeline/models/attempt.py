@@ -14,6 +14,7 @@ AttemptOutcome = Literal[
     "invalid_output",
     "record_not_found",
     "missing_input",
+    "invalid_input",
 ]
 
 
