@@ -60,6 +60,34 @@ class RiskZones(BaseModel):
     bankruptcy: Zone
 
 
+class RiskSignalFinding(BaseModel):
+    """One risk signal as Claude picks it: a listed type, the open items it rests on, and why.
+
+    Attributes:
+        signal_type: one of the listed signals, e.g. "income_overstated".
+        cited_item_ids: IDs of the flags, discrepancies or new data it rests on, e.g. ["D1"].
+        reason: one line on why the cited items mean this signal.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    signal_type: RiskSignalType
+    cited_item_ids: list[str]
+    reason: str
+
+
+class RiskSignalFindings(BaseModel):
+    """What Claude returns for risk scoring: signals only, no numbers.
+
+    Attributes:
+        signals: the signals the open items point to; empty if none.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    signals: list[RiskSignalFinding]
+
+
 class RiskScorecard(BaseModel):
     """The score and tier, with the points kept apart so a reader sees where they came from.
 
