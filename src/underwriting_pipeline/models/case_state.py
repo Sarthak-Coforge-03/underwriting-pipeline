@@ -34,6 +34,8 @@ class CaseState(BaseModel):
         enrichment: enrichment's result; None until enrichment has run.
         risk: risk scoring's result; None until risk_scoring has run.
         decision: the outcome for the lender; None until recommendation has run.
+        approve_blockers: what the lab rules say stops an approve, set by decision_check
+            whatever the outcome, so a human handling a refer sees them; empty until then.
         attempts: one trace record per agent step, in the order they ran.
     """
 
@@ -49,6 +51,7 @@ class CaseState(BaseModel):
     enrichment: Enrichment | None = None
     risk: Risk | None = None
     decision: Decision | None = None
+    approve_blockers: list[str] = Field(default_factory=list)
     # operator.add is LangGraph's reducer: a node returns only its new records,
     # and LangGraph appends them instead of replacing the list.
     attempts: Annotated[list[AttemptRecord], operator.add] = Field(default_factory=list)

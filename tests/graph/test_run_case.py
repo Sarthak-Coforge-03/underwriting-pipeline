@@ -15,7 +15,7 @@ from underwriting_pipeline.graph.build import run_case
 from underwriting_pipeline.graph.context import PipelineContext
 from underwriting_pipeline.models.applicant import IntakeExtraction
 from underwriting_pipeline.models.case_state import CaseState
-from underwriting_pipeline.models.decision import RecommendationFindings
+from underwriting_pipeline.models.decision import Outcome, RecommendationFindings
 from underwriting_pipeline.models.enrichment import EnrichmentFindings
 from underwriting_pipeline.models.risk import RiskSignalFindings
 from underwriting_pipeline.submissions.models import Submission
@@ -25,11 +25,12 @@ RUN_STARTED_AT = datetime(2026, 11, 20, 9, 0, 0, tzinfo=UTC)
 CLOCK_STEP = timedelta(seconds=1)
 
 
-def _run_mi003_case(tracer: Tracer) -> CaseState:
+def _run_mi003_case(tracer: Tracer, outcome: Outcome = "refer") -> CaseState:
     """Run MI-003 through the graph with scripted LLM replies and B-1003's in-memory records.
 
     Args:
         tracer: where the run's spans go; NoOpTracer() when a test doesn't read them.
+        outcome: the outcome the scripted recommendation proposes; default "refer".
 
     Returns:
         The final CaseState.
@@ -40,7 +41,7 @@ def _run_mi003_case(tracer: Tracer) -> CaseState:
             EnrichmentFindings: EnrichmentFindings(discrepancies=[], new_data=[]),
             RiskSignalFindings: RiskSignalFindings(signals=[]),
             RecommendationFindings: RecommendationFindings(
-                outcome="refer",
+                outcome=outcome,
                 reasons=["Credit score 684 is in the refer zone (620–699)"],
             ),
         }
@@ -82,7 +83,7 @@ def _read_span_names_with_parent_names(traces_file: Path) -> list[dict[str, obje
 
 
 def test_run_case_mi003_completes_with_each_step_handing_on_through_state() -> None:
-    """MI-003 ends completed: B-1003's records (92,000), moderate risk (zones only), Claude's refer."""
+    """MI-003 completes: records (92,000), moderate risk, Claude's refer stands; 3 approve blockers kept."""
     final_state = _run_mi003_case(NoOpTracer())
 
     assert {
@@ -92,6 +93,7 @@ def test_run_case_mi003_completes_with_each_step_handing_on_through_state() -> N
         "risk_tier": final_state.risk.scorecard.tier,
         "outcome": final_state.decision.outcome,
         "decided_by": final_state.decision.decided_by,
+        "blocker_count": len(final_state.approve_blockers),
         "is_finished": final_state.finished_at is not None,
     } == {
         "status": "completed",
@@ -100,8 +102,21 @@ def test_run_case_mi003_completes_with_each_step_handing_on_through_state() -> N
         "risk_tier": "moderate",
         "outcome": "refer",
         "decided_by": "llm",
+        "blocker_count": 3,
         "is_finished": True,
     }
+
+
+def test_run_case_mi003_blocked_approve_ends_as_code_override_refer() -> None:
+    """A scripted approve for MI-003 (credit and DTI refer, gift letter pending) is overridden to refer."""
+    final_state = _run_mi003_case(NoOpTracer(), outcome="approve")
+
+    decision = final_state.decision
+    assert {
+        "outcome": decision.outcome,
+        "decided_by": decision.decided_by,
+        "premium_tier": decision.premium_tier,
+    } == {"outcome": "refer", "decided_by": "code_override", "premium_tier": None}
 
 
 def test_run_case_mi003_records_one_attempt_per_agent_in_order() -> None:
@@ -126,5 +141,6 @@ def test_run_case_mi003_traces_each_agent_stage_under_one_case_span(
         {"name": "pipeline.stage.enrichment", "parent": "pipeline.case"},
         {"name": "pipeline.stage.risk_scoring", "parent": "pipeline.case"},
         {"name": "pipeline.stage.recommendation", "parent": "pipeline.case"},
+        {"name": "pipeline.stage.decision_check", "parent": "pipeline.case"},
         {"name": "pipeline.case", "parent": None},
     ]

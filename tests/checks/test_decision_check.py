@@ -5,8 +5,12 @@ from tests.samples import (
     build_mi003_enrichment,
     build_mi003_risk,
 )
-from underwriting_pipeline.checks.decision_check import find_approve_blockers
+from underwriting_pipeline.checks.decision_check import (
+    find_approve_blockers,
+    override_blocked_approve,
+)
 from underwriting_pipeline.models.applicant import Applicant, IntakeFlag, IntakeFlags
+from underwriting_pipeline.models.decision import Decision
 from underwriting_pipeline.models.enrichment import Enrichment, Severity
 from underwriting_pipeline.models.risk import Risk, RiskZones
 
@@ -141,3 +145,45 @@ def test_find_approve_blockers(
     blockers = find_approve_blockers(applicant, enrichment, risk)
 
     assert blockers == expected_blockers
+
+
+LLM_APPROVE = Decision(
+    outcome="approve",
+    reasons=["Every factor clears its approve zone."],
+    premium_tier="standard",
+    decided_by="llm",
+)
+LLM_REFER = Decision(
+    outcome="refer",
+    reasons=["Credit score 684 is in the refer zone (620–699)"],
+    premium_tier=None,
+    decided_by="llm",
+)
+MI003_BLOCKERS = ["credit_score is in the refer zone", "dti is in the refer zone"]
+
+
+@pytest.mark.parametrize(
+    ("decision", "blockers", "expected_decision"),
+    [
+        pytest.param(
+            LLM_APPROVE,
+            MI003_BLOCKERS,
+            Decision(
+                outcome="refer",
+                reasons=MI003_BLOCKERS,
+                premium_tier=None,
+                decided_by="code_override",
+            ),
+            id="blocked_approve_becomes_refer",
+        ),
+        pytest.param(LLM_APPROVE, [], LLM_APPROVE, id="clear_approve_stands"),
+        pytest.param(LLM_REFER, MI003_BLOCKERS, LLM_REFER, id="refer_stands"),
+    ],
+)
+def test_override_blocked_approve(
+    decision: Decision, blockers: list[str], expected_decision: Decision
+) -> None:
+    """Only an approve with blockers changes: to refer by code_override, the blockers as reasons."""
+    checked_decision = override_blocked_approve(decision, blockers)
+
+    assert checked_decision == expected_decision

@@ -4,12 +4,37 @@ Reads only code-checked inputs, so it's an independent guard on the recommendati
 """
 
 from underwriting_pipeline.models.applicant import Applicant, IntakeFlags
+from underwriting_pipeline.models.decision import Decision, Outcome
 from underwriting_pipeline.models.enrichment import Enrichment
 from underwriting_pipeline.models.risk import Risk, RiskZones
 from underwriting_pipeline.rules.zones import Zone
 
 APPROVE_ZONE: Zone = "approve"
 HIGH_SEVERITY = "high"
+APPROVE_OUTCOME: Outcome = "approve"
+# Code never declines on its own; a blocked approve goes to a human underwriter.
+OVERRIDE_OUTCOME: Outcome = "refer"
+
+
+def override_blocked_approve(decision: Decision, blockers: list[str]) -> Decision:
+    """Turn an approve that has blockers into a refer by code; leave every other decision as is.
+
+    Args:
+        decision: the recommendation's decision.
+        blockers: find_approve_blockers' reasons; empty if an approve may stand.
+
+    Returns:
+        A refer with the blockers as reasons, no premium tier and decided_by
+        "code_override" if the approve was blocked; otherwise decision unchanged.
+    """
+    if decision.outcome != APPROVE_OUTCOME or not blockers:
+        return decision
+    return Decision(
+        outcome=OVERRIDE_OUTCOME,
+        reasons=blockers,
+        premium_tier=None,
+        decided_by="code_override",
+    )
 
 
 def find_approve_blockers(
