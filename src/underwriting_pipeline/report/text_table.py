@@ -26,14 +26,14 @@ def format_row(cells: list[str], column_width_by_header: dict[str, int]) -> str:
 def format_table(
     column_width_by_header: dict[str, int],
     rows: list[list[str]],
-    total_row: list[str],
+    footer_rows: list[list[str]],
 ) -> str:
-    """Lay out a header, a rule, the rows, a rule and the total row.
+    """Lay out a header, a rule, the rows, a rule and the footer rows.
 
     Args:
         column_width_by_header: the table's columns in display order, header → width.
         rows: one list of cells per row, in column order.
-        total_row: the cells of the closing TOTAL row.
+        footer_rows: the rows after the closing rule, e.g. [TOTAL cells, AVERAGE cells].
 
     Returns:
         The table as one string, one line per row.
@@ -45,7 +45,8 @@ def format_table(
     for row in rows:
         lines.append(format_row(row, column_width_by_header))
     lines.append(rule)
-    lines.append(format_row(total_row, column_width_by_header))
+    for footer_row in footer_rows:
+        lines.append(format_row(footer_row, column_width_by_header))
     return "\n".join(lines)
 
 
