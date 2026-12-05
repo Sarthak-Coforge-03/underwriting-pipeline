@@ -5,7 +5,7 @@ Kept as its own node so the lookup can later become a tool call without touching
 
 from langgraph.runtime import Runtime
 
-from underwriting_pipeline.data_access.errors import RecordNotFound
+from underwriting_pipeline.data_access.errors import InvalidRecordId, RecordNotFound
 from underwriting_pipeline.graph.context import PipelineContext
 from underwriting_pipeline.graph.errors import MissingBorrowerId
 from underwriting_pipeline.graph.escalation import build_escalation_update
@@ -25,8 +25,9 @@ def fetch_records_node(
 
     Returns:
         {"borrower_records": the borrower's BorrowerRecords}, or build_escalation_update's
-        escalated update, with no attempts, if the borrower_id or a record is missing.
-        Not retried: reading the same missing data again gives the same answer.
+        escalated update, with no attempts, if the borrower_id is missing or malformed
+        (e.g. "B/1004"), or a record is missing. Not retried: reading the same data
+        again gives the same answer.
     """
     borrower_id_evidence = require_applicant(state).details.borrower_id
     if borrower_id_evidence is None:
@@ -38,6 +39,8 @@ def fetch_records_node(
         borrower_records = records_service.get_borrower_records(
             borrower_id_evidence.value
         )
-    except RecordNotFound as error:
+    # A malformed ID is bad input from intake, not a bug, so it escalates the case
+    # instead of stopping the whole batch.
+    except (RecordNotFound, InvalidRecordId) as error:
         return build_escalation_update(FETCH_RECORDS_NODE, [], error)
     return {"borrower_records": borrower_records}
