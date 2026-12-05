@@ -128,3 +128,23 @@ class TickingClock:
         current_time = self.next_time
         self.next_time = current_time + self.step
         return current_time
+
+
+class RecordingSleep:
+    """A stand-in for time.sleep that records each wait and returns at once.
+
+    Attributes:
+        waits: the seconds asked for, in call order, e.g. [1, 2].
+    """
+
+    def __init__(self) -> None:
+        """Start with no waits recorded."""
+        self.waits: list[float] = []
+
+    def __call__(self, seconds: float) -> None:
+        """Record the wait without sleeping.
+
+        Args:
+            seconds: how long the caller asked to wait.
+        """
+        self.waits.append(seconds)

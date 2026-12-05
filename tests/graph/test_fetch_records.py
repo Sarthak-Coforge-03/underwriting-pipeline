@@ -4,7 +4,7 @@ import pytest
 from langgraph.runtime import Runtime
 from opentelemetry.trace import NoOpTracer
 
-from tests.fakes import FakeLlmAdapter
+from tests.fakes import FakeLlmAdapter, RecordingSleep
 from tests.samples import (
     REPORT_TEXT_MI003,
     build_b1003_records_service,
@@ -41,6 +41,7 @@ def test_fetch_records_node_missing_borrower_id_raises_missing_borrower_id() -> 
         borrower_records_service=build_b1003_records_service(),
         get_current_time=lambda: STARTED_AT,
         tracer=NoOpTracer(),
+        sleep=RecordingSleep(),
     )
 
     with pytest.raises(MissingBorrowerId):

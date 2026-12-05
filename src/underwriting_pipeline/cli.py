@@ -1,6 +1,7 @@
 """Command line entry point: `run MI-003` runs one case, `run-all` runs every submitted case."""
 
 import argparse
+import time
 from datetime import UTC, datetime
 
 from underwriting_pipeline.config import Settings, get_settings
@@ -139,7 +140,8 @@ def _prepare_pipeline_context(settings: Settings) -> PipelineContext:
 
     Returns:
         A PipelineContext with the configured LLM adapter, the file-backed records
-        service, the UTC clock and a tracer writing to settings.otel_traces_file.
+        service, the UTC clock, a tracer writing to settings.otel_traces_file, and
+        time.sleep for the waits between retries.
     """
     tracer_provider = configure_telemetry(settings.otel_traces_file)
     return PipelineContext(
@@ -147,6 +149,7 @@ def _prepare_pipeline_context(settings: Settings) -> PipelineContext:
         borrower_records_service=get_borrower_records_service(),
         get_current_time=_get_utc_now,
         tracer=tracer_provider.get_tracer(TRACER_NAME),
+        sleep=time.sleep,
     )
 
 

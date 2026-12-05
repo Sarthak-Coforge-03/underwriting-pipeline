@@ -36,7 +36,10 @@ class CaseState(BaseModel):
         decision: the outcome for the lender; None until recommendation has run.
         approve_blockers: what the lab rules say stops an approve, set by decision_check
             whatever the outcome, so a human handling a refer sees them; empty until then.
-        attempts: one trace record per agent step, in the order they ran.
+        failed_stage: the step that escalated the case, e.g. "risk_scoring"; None if none did.
+        failure_reason: why it escalated, e.g. "risk_scoring failed after 3 attempts:
+            timeout"; None if it didn't.
+        attempts: one trace record per agent attempt, failed or not, in the order they ran.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -52,6 +55,8 @@ class CaseState(BaseModel):
     risk: Risk | None = None
     decision: Decision | None = None
     approve_blockers: list[str] = Field(default_factory=list)
+    failed_stage: str | None = None
+    failure_reason: str | None = None
     # operator.add is LangGraph's reducer: a node returns only its new records,
     # and LangGraph appends them instead of replacing the list.
     attempts: Annotated[list[AttemptRecord], operator.add] = Field(default_factory=list)

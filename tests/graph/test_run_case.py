@@ -4,7 +4,7 @@ from pathlib import Path
 
 from opentelemetry.trace import NoOpTracer, Tracer
 
-from tests.fakes import ScriptedLlmAdapter, TickingClock
+from tests.fakes import RecordingSleep, ScriptedLlmAdapter, TickingClock
 from tests.samples import (
     REPORT_TEXT_MI003,
     build_b1003_records_service,
@@ -51,6 +51,7 @@ def _run_mi003_case(tracer: Tracer, outcome: Outcome = "refer") -> CaseState:
         borrower_records_service=build_b1003_records_service(),
         get_current_time=TickingClock(RUN_STARTED_AT, CLOCK_STEP),
         tracer=tracer,
+        sleep=RecordingSleep(),
     )
     submission = Submission(case_id="MI-003", report_text=REPORT_TEXT_MI003)
     return run_case(submission, context)
