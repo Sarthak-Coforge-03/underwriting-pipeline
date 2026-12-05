@@ -11,9 +11,7 @@ from underwriting_pipeline.llm.port import LlmRequest
 from underwriting_pipeline.models.risk import RiskSignalFindings
 
 NO_SIGNALS = RiskSignalFindings(signals=[])
-RISK_SCORING_TIMEOUT = FaultSpec(
-    stage="risk_scoring", fault_kind="timeout", frequency="always", case_id="MI-003"
-)
+RISK_SCORING_TIMEOUT = FaultSpec(stage="risk_scoring", fault_kind="timeout")
 
 
 def _build_request(stage: str) -> LlmRequest[RiskSignalFindings]:
@@ -33,46 +31,20 @@ def _build_request(stage: str) -> LlmRequest[RiskSignalFindings]:
     )
 
 
-@pytest.mark.parametrize(
-    ("fault_text", "expected_spec"),
-    [
-        pytest.param(
-            "risk_scoring:timeout:always@MI-003",
-            {
-                "stage": "risk_scoring",
-                "fault_kind": "timeout",
-                "frequency": "always",
-                "case_id": "MI-003",
-            },
-            id="one_case",
-        ),
-        pytest.param(
-            "intake:unavailable:always",
-            {
-                "stage": "intake",
-                "fault_kind": "unavailable",
-                "frequency": "always",
-                "case_id": None,
-            },
-            id="every_case",
-        ),
-    ],
-)
-def test_parse_fault_spec_valid_text(
-    fault_text: str, expected_spec: dict[str, object]
-) -> None:
-    """stage:kind:frequency parses into a FaultSpec; without @case_id it targets every case."""
-    fault_spec = parse_fault_spec(fault_text)
+def test_parse_fault_spec_stage_and_kind() -> None:
+    """risk_scoring:timeout parses into a FaultSpec with just that stage and kind."""
+    fault_spec = parse_fault_spec("risk_scoring:timeout")
 
-    assert fault_spec.model_dump() == expected_spec
+    assert fault_spec.model_dump() == {"stage": "risk_scoring", "fault_kind": "timeout"}
 
 
 @pytest.mark.parametrize(
     "fault_text",
     [
-        pytest.param("risk_scoring:timeout", id="too_few_parts"),
-        pytest.param("risk_scoring:explode:always", id="unknown_kind"),
-        pytest.param("risk_scorng:timeout:always", id="unknown_stage"),
+        pytest.param("risk_scoring", id="too_few_parts"),
+        pytest.param("risk_scoring:timeout:always", id="old_format_too_many_parts"),
+        pytest.param("risk_scoring:explode", id="unknown_kind"),
+        pytest.param("risk_scorng:timeout", id="unknown_stage"),
     ],
 )
 def test_parse_fault_spec_bad_text_raises_value_error(fault_text: str) -> None:

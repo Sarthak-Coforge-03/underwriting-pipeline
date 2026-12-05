@@ -199,7 +199,7 @@ Cost per step = `input_tokens` × $8 / 1M + `output_tokens` × $40 / 1M: the fas
   - **Retried:** timeouts, connection errors, rate limits (429), server errors (5xx), and invalid output (schema, evidence or citation check).
   - **Not retried:** bad requests, auth errors and `RecordNotFound` escalate on the first failure.
   - **It never raises.** It returns either the agent's result or `status = escalated`. The router then sends the graph to `escalate`, which skips the remaining agents and ends as REFER with a reason.
-- **Demo:** `FAULT=risk_scoring:timeout:always@MI-003`. A `FaultInjectingAdapter` wraps the real adapter (it implements the same `LlmAdapter` port) and raises a simulated `LlmTimeout` on every risk-scoring call for MI-003.
+- **Demo:** `FAULT=risk_scoring:timeout` (format `stage:kind`). A `FaultInjectingAdapter` wraps the real adapter (it implements the same `LlmAdapter` port) and, while set, raises a simulated `LlmTimeout` on every risk-scoring call, in every case.
   - **Expected:** 3 failed attempts in the trace, then escalated, REFER set by code, `recommendation_agent` never runs, and no crash.
 - **Decision safety net:** `decision_check` stops an LLM approve that the rules don't allow, so there's no silent wrong answer.
 
@@ -275,7 +275,7 @@ underwriting-pipeline/                  # this repo
 Commands (planned):
 - `uv run underwriting-pipeline run MI-003`: one case, by case ID.
 - `uv run underwriting-pipeline run-all`: every case in `data/submissions/`, then the cost and latency summary.
-- `FAULT=risk_scoring:timeout:always@MI-003 uv run underwriting-pipeline run MI-003`: the failure demo.
+- `FAULT=risk_scoring:timeout uv run underwriting-pipeline run MI-003`: the failure demo.
 
 Settings live in `.env`, which is never committed; `.env.example` lists every variable with its default. LLM keys: `LLM_PROVIDER`, `LLM_MODEL`, `ANTHROPIC_FOUNDRY_BASE_URL`, `ANTHROPIC_FOUNDRY_API_KEY`. LangSmith keys: `LANGSMITH_TRACING` (default false), `LANGSMITH_API_KEY`, `LANGSMITH_PROJECT` (default `mi-underwriting`).
 

@@ -49,8 +49,8 @@ class Settings(BaseSettings):
         langsmith_tracing: whether graph runs are sent to LangSmith; off by default.
         langsmith_api_key: the LangSmith API key; required when tracing is on.
         langsmith_project: the LangSmith project runs go to, e.g. "mi-underwriting".
-        fault: a simulated LLM failure for demos, e.g. "risk_scoring:timeout:always@MI-003";
-            None (the default) for none.
+        fault: a simulated LLM failure for demos, e.g. "risk_scoring:timeout", which
+            fails every call from that stage in every case; None (the default) for none.
     """
 
     model_config = SettingsConfigDict(

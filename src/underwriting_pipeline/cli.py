@@ -1,7 +1,6 @@
 """Command line entry point: `run MI-003` runs one case, `run-all` runs every submitted case."""
 
 import argparse
-import dataclasses
 import time
 from datetime import UTC, datetime
 
@@ -13,6 +12,7 @@ from underwriting_pipeline.llm.fault_injection import (
     FaultInjectingAdapter,
     parse_fault_spec,
 )
+from underwriting_pipeline.llm.port import LlmAdapter
 from underwriting_pipeline.models.case_state import CaseState
 from underwriting_pipeline.records.providers import get_borrower_records_service
 from underwriting_pipeline.report.case_files import write_case_files
@@ -99,8 +99,7 @@ def _run_and_report_case(
         <traces_dir>/<case_id>.jsonl; prints to stdout.
     """
     submission = get_submission_service().get_submission(case_id)
-    case_context = _build_case_context(context, settings.fault, case_id)
-    final_state = run_case(submission, case_context)
+    final_state = run_case(submission, context)
     case_files = write_case_files(
         final_state, cases_dir=settings.cases_dir, traces_dir=settings.traces_dir
     )
@@ -111,37 +110,6 @@ def _run_and_report_case(
     print(f"Trace records: {case_files['trace_file']}")
     print()
     return final_state
-
-
-def _build_case_context(
-    context: PipelineContext, fault: str | None, case_id: str
-) -> PipelineContext:
-    """The context for one case: the shared one, or a copy whose LLM fails on cue.
-
-    Args:
-        context: the run's shared dependencies.
-        fault: the FAULT setting, e.g. "risk_scoring:timeout:always@MI-003", or None.
-        case_id: the case about to run, e.g. "MI-003".
-
-    Returns:
-        context unchanged if no fault targets this case; otherwise a copy whose llm is
-        a FaultInjectingAdapter over the real one.
-
-    Side effects:
-        Prints "Fault injected: ..." when it injects one, so the output shows it was deliberate.
-    """
-    if fault is None:
-        return context
-    fault_spec = parse_fault_spec(fault)
-    if not fault_spec.targets_case(case_id):
-        return context
-    print(
-        f"Fault injected: {fault_spec.stage} {fault_spec.fault_kind} "
-        f"({fault_spec.frequency})"
-    )
-    return dataclasses.replace(
-        context, llm=FaultInjectingAdapter(context.llm, fault_spec)
-    )
 
 
 def _build_argument_parser() -> argparse.ArgumentParser:
@@ -174,18 +142,40 @@ def _prepare_pipeline_context(settings: Settings) -> PipelineContext:
             span file.
 
     Returns:
-        A PipelineContext with the configured LLM adapter, the file-backed records
+        A PipelineContext with the LLM from _build_llm, the file-backed records
         service, the UTC clock, a tracer writing to settings.otel_traces_file, and
         _wait_before_retry for the waits between retries.
     """
     tracer_provider = configure_telemetry(settings.otel_traces_file)
     return PipelineContext(
-        llm=build_llm_adapter(settings),
+        llm=_build_llm(settings),
         borrower_records_service=get_borrower_records_service(),
         get_current_time=_get_utc_now,
         tracer=tracer_provider.get_tracer(TRACER_NAME),
         sleep=_wait_before_retry,
     )
+
+
+def _build_llm(settings: Settings) -> LlmAdapter:
+    """The configured LLM adapter, wrapped to fail on cue while FAULT is set.
+
+    Args:
+        settings: the loaded settings; llm_provider and llm_model pick the adapter,
+            fault (e.g. "risk_scoring:timeout") turns the simulated failure on.
+
+    Returns:
+        The real adapter, or a FaultInjectingAdapter over it that fails every call from
+        the fault's stage, in every case.
+
+    Side effects:
+        Prints "Fault injected: ..." when FAULT is set, so the output shows it was deliberate.
+    """
+    llm = build_llm_adapter(settings)
+    if settings.fault is None:
+        return llm
+    fault_spec = parse_fault_spec(settings.fault)
+    print(f"Fault injected: {fault_spec.stage} {fault_spec.fault_kind}, every case")
+    return FaultInjectingAdapter(llm, fault_spec)
 
 
 def _wait_before_retry(seconds: float) -> None:
