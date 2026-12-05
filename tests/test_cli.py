@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.fakes import ScriptedLlmAdapter
+from tests.fakes import RecordingSleep, ScriptedLlmAdapter
 from tests.samples import (
     REPORT_TEXT_MI003,
     build_b1003_records,
@@ -134,3 +134,22 @@ def test_cli_run_all_summarises_every_case_in_order(
 
     printed_output = capsys.readouterr().out
     assert _read_summary_case_ids(printed_output) == ["MI-001", "MI-003"]
+
+
+def test_cli_run_all_fault_for_mi003_escalates_only_that_case(
+    cli_project: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """FAULT=risk_scoring:timeout:always@MI-003: MI-001 completes, MI-003 escalates, exit 0."""
+    monkeypatch.setenv("FAULT", "risk_scoring:timeout:always@MI-003")
+    monkeypatch.setattr(cli.time, "sleep", RecordingSleep())
+
+    exit_code = cli.main(["run-all"])
+
+    printed_lines = capsys.readouterr().out.splitlines()
+    assert {
+        "exit_code": exit_code,
+        "is_mi001_completed": "Case MI-001: completed" in printed_lines,
+        "is_mi003_escalated": "Case MI-003: escalated" in printed_lines,
+    } == {"exit_code": 0, "is_mi001_completed": True, "is_mi003_escalated": True}

@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import DirectoryPath, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from underwriting_pipeline.llm.fault_injection import parse_fault_spec
 from underwriting_pipeline.llm.pricing import UnknownModelPrice, get_model_price
 
 # Every value needs a builder in llm/factory.py; a test checks they stay in step.
@@ -48,6 +49,8 @@ class Settings(BaseSettings):
         langsmith_tracing: whether graph runs are sent to LangSmith; off by default.
         langsmith_api_key: the LangSmith API key; required when tracing is on.
         langsmith_project: the LangSmith project runs go to, e.g. "mi-underwriting".
+        fault: a simulated LLM failure for demos, e.g. "risk_scoring:timeout:always@MI-003";
+            None (the default) for none.
     """
 
     model_config = SettingsConfigDict(
@@ -75,6 +78,7 @@ class Settings(BaseSettings):
     langsmith_tracing: bool = False
     langsmith_api_key: SecretStr | None = None
     langsmith_project: str = DEFAULT_LANGSMITH_PROJECT
+    fault: str | None = None
 
     @property
     def otel_traces_file(self) -> Path:
@@ -121,6 +125,25 @@ class Settings(BaseSettings):
             # Only ValueError becomes a ValidationError; a LookupError would escape raw.
             raise ValueError(str(error)) from error
         return llm_model
+
+    @field_validator("fault")
+    @classmethod
+    def _require_valid_fault(cls, fault: str | None) -> str | None:
+        """Refuse a malformed FAULT at startup, so a demo never runs without its fault.
+
+        Args:
+            fault: the configured FAULT value, or None.
+
+        Returns:
+            fault, unchanged.
+
+        Raises:
+            ValueError: from parse_fault_spec; pydantic reports it as a ValidationError
+                naming FAULT.
+        """
+        if fault is not None:
+            parse_fault_spec(fault)
+        return fault
 
 
 @lru_cache(maxsize=1)
